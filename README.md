@@ -6,7 +6,7 @@ Unofficial **Android 9 / API 28** port of [oroplex/pony](https://github.com/orop
 
 Package id: `app.pony.companion.android9`. Debug builds are `app.pony.companion.android9.debug` and install beside the original. The launcher name is **Pony (Android 9)**.
 
-**Install** by sideloading the APK (`adb install path/to.apk`). There is no Play listing for this port. A release APK is signed only when a properties file **outside** this repo is present: Gradle property `ponyReleaseProps`, or `%USERPROFILE%\.pony-release\keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). If that file is missing, `assembleRelease` builds an unsigned APK. Do not commit a keystore or passwords.
+**Install.** Download `pony-android9-*.apk` from this fork's [Releases](https://github.com/dtr/pony/releases) and sideload it: open the file on the device (allow installs from unknown sources) or run `adb install pony-android9-v0.1.apk`. There is no Play listing for this port.
 
 **Limits:**
 
@@ -22,9 +22,9 @@ Package id: `app.pony.companion.android9`. Debug builds are `app.pony.companion.
 
 **Status.** Unofficial. Not supported or endorsed by the original author. Please report bugs in this fork's issue tracker: [github.com/dtr/pony](https://github.com/dtr/pony). Tested on a Huawei MediaPad M5 (CMR-W09), Android 9. Other devices are untested.
 
-The rest of this file is the upstream README and still describes the original app (Android 11+, package `app.pony.companion`).
+**Building and signing this port yourself.** A release build is signed only when a properties file **outside** the repo is present: Gradle property `ponyReleaseProps`, or `%USERPROFILE%\.pony-release\keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Without it, `assembleRelease` produces an unsigned APK. Never commit a keystore or its passwords. An APK signed with your own key cannot update an install of the release APK from this fork, and the other way around.
 
-*Kurz: Inoffizielle Android-9-Fassung von oroplex/pony (MIT). Geräte mit Android 9 (z. B. Huawei MediaPad M5, Amazon Fire HD 10) brauchen sie, weil das Original minSdk 29 verlangt und auf Shizuku bzw. Wireless Debugging (Android 11+) setzt. Paket `app.pony.companion.android9`, Installation per Sideload / `adb install`. Nicht vom Original-Autor unterstützt oder gebilligt; getestet auf MediaPad M5 (CMR-W09), Android 9, andere Geräte ungetestet. Es fehlen Hintergrundbedienung, Wireless Debugging, Assistenten-Rolle, On-Device-Spracherkennung, exakte Alarme, Vollbild-Benachrichtigungen und feine Haptik; fremde Apps öffnen auf dem Hauptbildschirm. Screenshots laufen über die MediaProjection-Freigabe beim Pairing (nach App-Neustart neu pairen; hängendes Pairing zuerst unter Brains per Disconnect trennen). Fehler: github.com/dtr/pony.*
+The rest of this file is the upstream README and still describes the original app (Android 11+, package `app.pony.companion`).
 
 ---
 
