@@ -43,12 +43,24 @@ class Haptics(private val view: View, private val context: Context) {
             Haptic.CONFIRM -> view(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK)
             Haptic.REJECT -> view(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
             Haptic.LONG -> view(HapticFeedbackConstants.LONG_PRESS)
-            Haptic.SUCCESS -> compose(
-                listOf(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE to 0.55f, VibrationEffect.Composition.PRIMITIVE_CLICK to 0.9f),
-                fallback = Haptic.CONFIRM,
-            )
-            Haptic.LISTEN -> compose(listOf(VibrationEffect.Composition.PRIMITIVE_SLOW_RISE to 0.45f), fallback = Haptic.TICK)
-            Haptic.STOP -> compose(listOf(VibrationEffect.Composition.PRIMITIVE_THUD to 0.8f), fallback = Haptic.LONG)
+            Haptic.SUCCESS -> if (Build.VERSION.SDK_INT >= 30) {
+                compose(
+                    listOf(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE to 0.55f, VibrationEffect.Composition.PRIMITIVE_CLICK to 0.9f),
+                    fallback = Haptic.CONFIRM,
+                )
+            } else {
+                perform(Haptic.CONFIRM)
+            }
+            Haptic.LISTEN -> if (Build.VERSION.SDK_INT >= 30) {
+                compose(listOf(VibrationEffect.Composition.PRIMITIVE_SLOW_RISE to 0.45f), fallback = Haptic.TICK)
+            } else {
+                perform(Haptic.TICK)
+            }
+            Haptic.STOP -> if (Build.VERSION.SDK_INT >= 30) {
+                compose(listOf(VibrationEffect.Composition.PRIMITIVE_THUD to 0.8f), fallback = Haptic.LONG)
+            } else {
+                perform(Haptic.LONG)
+            }
         }
     }
 

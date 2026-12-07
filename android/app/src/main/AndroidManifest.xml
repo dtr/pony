@@ -31,7 +31,6 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
-        <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
     <uses-feature
@@ -48,18 +47,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Pony"
         android:usesCleartextTraffic="false">
-
-        <provider
-            android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="${applicationId}.shizuku"
-            android:enabled="true"
-            android:exported="true"
-            android:multiprocess="false"
-            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL">
-            <meta-data
-                android:name="moe.shizuku.client.V3_SUPPORT"
-                android:value="true" />
-        </provider>
 
         <receiver
             android:name=".display.BackgroundStopReceiver"

@@ -16,10 +16,9 @@ import android.os.HandlerThread
  * its creator holds the signature|privileged ADD_TRUSTED_DISPLAY permission, so
  * a normal app's display is untrusted by design (it stops tap-jacking from an
  * off-screen surface). That is why Settings, Google, Gboard and the rest bounce
- * back, and why the real out-of-sight path is Shizuku (a shell-owned trusted
- * display). This host still asks for a trusted display as a best effort — the
+ * back. This host still asks for a trusted display as a best effort — the
  * flag is honoured on rooted or privileged builds and silently dropped on a
- * stock phone, where Pony then falls back to a maximized pop-up.
+ * stock phone, where Pony then falls back to the main screen.
  */
 class VirtualDisplayHost(private val context: Context) {
     private var reader: ImageReader? = null

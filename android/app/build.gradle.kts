@@ -14,7 +14,7 @@ android {
 
     defaultConfig {
         applicationId = "app.pony.companion"
-        minSdk = 29
+        minSdk = 28
         targetSdk = 36
         versionCode = 11
         versionName = "0.6.4"
@@ -96,8 +96,6 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.alphacephei:vosk-android:0.3.75")
     implementation("net.java.dev.jna:jna:5.18.1@aar")
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("androidx.compose.foundation:foundation")
 
     debugImplementation("androidx.compose.ui:ui-test-manifest")

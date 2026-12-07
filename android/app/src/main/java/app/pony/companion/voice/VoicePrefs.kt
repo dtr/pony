@@ -15,7 +15,6 @@ object VoicePrefs {
     private const val CLOUD_VOICE = "cloud_voice"
     private const val STATUS = "wake_status"
     private const val BACKGROUND = "background_mode"
-    private const val SHIZUKU = "shizuku_enhanced"
     private const val CLIENT = "preferred_client"
     private const val CONNECTION = "connection_mode"
     private const val PRIVATE_RELAY = "private_relay"
@@ -101,13 +100,6 @@ object VoicePrefs {
 
     fun setBackgroundMode(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(BACKGROUND, enabled).apply()
-    }
-
-    /** Off until the owner grants Shizuku. That is the real second display. */
-    fun shizukuEnhanced(context: Context): Boolean = prefs(context).getBoolean(SHIZUKU, false)
-
-    fun setShizukuEnhanced(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(SHIZUKU, enabled).apply()
     }
 
     fun preferredClient(context: Context): String =

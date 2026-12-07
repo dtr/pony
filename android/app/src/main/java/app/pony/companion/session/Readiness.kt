@@ -1,6 +1,7 @@
 package app.pony.companion.session
 
 import android.Manifest
+import androidx.annotation.RequiresApi
 import android.app.NotificationManager
 import android.app.role.RoleManager
 import android.content.Context
@@ -87,7 +88,7 @@ object Readiness {
             microphone = granted(Manifest.permission.RECORD_AUDIO),
             battery = app.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(app.packageName) == true,
             keyboard = runCatching { ImeStatus.enabled(app) }.getOrDefault(false),
-            assistant = runCatching { app.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true }.getOrDefault(false),
+            assistant = if (Build.VERSION.SDK_INT >= 29) assistantHeld(app) else false,
             camera = granted(Manifest.permission.CAMERA),
             fullScreenNeeded = Build.VERSION.SDK_INT >= 34 &&
                 app.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() == false,
@@ -99,4 +100,10 @@ object Readiness {
     fun refreshAccessibility(on: Boolean) {
         _state.update { it.copy(accessibility = on) }
     }
+
+    @RequiresApi(29)
+    private fun assistantHeld(app: Context): Boolean =
+        runCatching {
+            app.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
+        }.getOrDefault(false)
 }

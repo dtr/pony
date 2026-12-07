@@ -29,7 +29,6 @@ import androidx.core.view.WindowInsetsCompat
 import app.pony.companion.a11y.PonyAccessibilityService
 import app.pony.companion.brain.GrokArrival
 import app.pony.companion.brain.PONY_GROK_BOT_TEMPLATE_URL
-import app.pony.companion.display.ShizukuBridge
 import app.pony.companion.net.CleartextPolicy
 import app.pony.companion.overlay.AppVisibility
 import app.pony.companion.proto.PairingLinks
@@ -50,7 +49,6 @@ import app.pony.companion.voice.VoiceController
 import app.pony.companion.voice.VoicePrefs
 import app.pony.companion.voice.WakeWordService
 import org.json.JSONObject
-import rikka.shizuku.Shizuku
 import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
@@ -93,12 +91,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val shizukuListener = Shizuku.OnRequestPermissionResultListener { _, result ->
-        vm.shizukuGranted = result == PackageManager.PERMISSION_GRANTED
-        if (vm.shizukuGranted) vm.updateShizuku(true)
-        vm.note = if (vm.shizukuGranted) "Shizuku granted. Apps can run on the hidden shell display." else "Shizuku did not grant access."
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
@@ -138,7 +130,6 @@ class MainActivity : ComponentActivity() {
         Readiness.refresh(this)
         if (vm.captureStale()) vm.finishCapture()
         vm.reload()
-        vm.refreshShizuku()
         syncWake()
     }
 
@@ -181,11 +172,6 @@ class MainActivity : ComponentActivity() {
             }
         },
         retry = { PonySessionService.retry(this) },
-        grantShizuku = ::grantShizuku,
-        getShizuku = ::getShizuku,
-        openShizuku = ::openShizuku,
-        openBuildNumber = { openDeepLink(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS), Intent(Settings.ACTION_SETTINGS)) },
-        openWirelessDebugging = ::openWirelessDebugging,
         openTemplate = { openUrl(PONY_GROK_BOT_TEMPLATE_URL) },
         openTailscale = { openUrl(CleartextPolicy.TAILSCALE_URL) },
         openUrl = ::openUrl,
@@ -347,71 +333,6 @@ class MainActivity : ComponentActivity() {
         )
         val target = candidates.firstOrNull { it.resolveActivity(packageManager) != null }
         if (target != null) runCatching { startActivity(target) } else openAppDetails()
-    }
-
-    private fun grantShizuku() {
-        try {
-            if (!ShizukuBridge.installed(this)) {
-                vm.note = "Install Shizuku, start it once with wireless debugging, then tap Grant."
-                return
-            }
-            if (!ShizukuBridge.running()) {
-                vm.note = "Open Shizuku and start it, then come back and tap Grant."
-                return
-            }
-            Shizuku.removeRequestPermissionResultListener(shizukuListener)
-            Shizuku.addRequestPermissionResultListener(shizukuListener)
-            ShizukuBridge.requestPermission(41)
-        } catch (_: Throwable) {
-            vm.note = "Shizuku isn't running. Start it with wireless debugging, then tap Grant."
-        }
-    }
-
-    private val shizukuPackage = "moe.shizuku.privileged.api"
-
-    /** Opens the official Play Store listing, then the web listing, then GitHub releases. */
-    private fun getShizuku() {
-        val play = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$shizukuPackage")).setPackage("com.android.vending")
-        val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$shizukuPackage"))
-        val github = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/RikkaApps/Shizuku/releases"))
-        if (!openFirst(play, web, github)) vm.note = "Couldn't open a store. Visit github.com/RikkaApps/Shizuku/releases to get Shizuku."
-    }
-
-    private fun openShizuku() {
-        val launch = packageManager.getLaunchIntentForPackage(shizukuPackage)
-        if (launch != null) {
-            if (!openFirst(launch)) vm.note = "Couldn't open Shizuku."
-        } else {
-            vm.note = "Shizuku isn't installed yet. Tap Get Shizuku first."
-            getShizuku()
-        }
-    }
-
-    /**
-     * Jumps straight to the Wireless debugging screen. The quick-settings-tile
-     * route works on Android 12+; older builds fall back to Developer options.
-     */
-    private fun openWirelessDebugging() {
-        val tile = Intent("android.service.quicksettings.action.QS_TILE_PREFERENCES").putExtra(
-            Intent.EXTRA_COMPONENT_NAME,
-            android.content.ComponentName("com.android.settings", "com.android.settings.development.qstile.DevelopmentTiles\$WirelessDebugging"),
-        )
-        val subSettings = Intent().setClassName("com.android.settings", "com.android.settings.SubSettings")
-            .putExtra(":settings:show_fragment", "com.android.settings.development.WirelessDebuggingFragment")
-        val devOptions = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
-        val settings = Intent(Settings.ACTION_SETTINGS)
-        if (!openFirst(tile, subSettings, devOptions, settings)) vm.note = "Open Settings, then Developer options, then Wireless debugging."
-    }
-
-    private fun openDeepLink(vararg candidates: Intent) {
-        if (!openFirst(*candidates)) vm.note = "Couldn't open that settings screen on this phone."
-    }
-
-    private fun openFirst(vararg candidates: Intent): Boolean {
-        for (intent in candidates) {
-            if (runCatching { startActivity(intent) }.isSuccess) return true
-        }
-        return false
     }
 
     private fun openUrl(url: String) {

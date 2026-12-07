@@ -40,7 +40,6 @@ sealed interface Route {
     data object AddBrain : Route
     data object Connection : Route
     data object Advanced : Route
-    data object ShizukuSetup : Route
     data object Updates : Route
     data object Permissions : Route
     data object PrivacyReview : Route

@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,7 +18,6 @@ import app.pony.companion.brain.KeystoreSecretBox
 import app.pony.companion.brain.ProviderDraft
 import app.pony.companion.brain.ProviderPreset
 import app.pony.companion.brain.ProviderRecord
-import app.pony.companion.display.ShizukuBridge
 import app.pony.companion.memory.Memory
 import app.pony.companion.memory.MemoryEntry
 import app.pony.companion.net.CleartextPolicy
@@ -76,12 +74,6 @@ class PonyViewModel(app: Application) : AndroidViewModel(app) {
     var wakeStatus by mutableStateOf("")
     var backgroundMode by mutableStateOf(true)
         private set
-    var shizukuEnhanced by mutableStateOf(false)
-        private set
-    var shizukuGranted by mutableStateOf(false)
-    var shizukuInstalled by mutableStateOf(false)
-    var shizukuRunning by mutableStateOf(false)
-    var shizukuDevOptions by mutableStateOf(false)
     var connectionCloud by mutableStateOf(true)
         private set
     var privateRelay by mutableStateOf("")
@@ -142,7 +134,6 @@ class PonyViewModel(app: Application) : AndroidViewModel(app) {
         cloudVoice = VoicePrefs.cloudVoice(app)
         wakeStatus = if (wakeWord) VoicePrefs.status(app) else ""
         backgroundMode = VoicePrefs.backgroundMode(app)
-        shizukuEnhanced = VoicePrefs.shizukuEnhanced(app)
         connectionCloud = VoicePrefs.connectionCloud(app)
         privateRelay = VoicePrefs.privateRelay(app)
         knownRelays = VoicePrefs.knownRelays(app)
@@ -357,22 +348,6 @@ class PonyViewModel(app: Application) : AndroidViewModel(app) {
     fun updateBackground(enabled: Boolean) {
         backgroundMode = enabled
         VoicePrefs.setBackgroundMode(getApplication(), enabled)
-    }
-
-    fun updateShizuku(enabled: Boolean) {
-        shizukuEnhanced = enabled
-        VoicePrefs.setShizukuEnhanced(getApplication(), enabled)
-    }
-
-    /** Live Shizuku + developer-options state that drives the guided setup and the Advanced card. */
-    fun refreshShizuku() {
-        val app = getApplication<Application>()
-        shizukuInstalled = ShizukuBridge.installed(app)
-        shizukuRunning = runCatching { ShizukuBridge.running() }.getOrDefault(false)
-        shizukuGranted = runCatching { ShizukuBridge.granted() }.getOrDefault(false)
-        shizukuDevOptions = runCatching {
-            Settings.Global.getInt(app.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
-        }.getOrDefault(false)
     }
 
     fun updateSessionLength(length: SessionLength) {

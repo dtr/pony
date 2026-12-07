@@ -1,12 +1,10 @@
 package app.pony.companion.display
 
 /**
- * Pure helpers for the Shizuku shell display path, kept free of Android types so
- * they unit test. The shell user is the only caller that can create a trusted
- * display, which is the only kind that hosts other apps' activities. On an
- * untrusted display Android refuses every third-party activity no matter the
- * intent flags, so the app process checks [LaunchCheck.landedOnHidden] and falls
- * back to the owner's screen instead of pretending the launch worked.
+ * Display-flag helpers, kept free of Android types so they unit test.
+ * [WINDOWING_FULLSCREEN] is what a main-screen launch asks for. A normal app
+ * cannot create a trusted display, so third-party activities fall back to the
+ * owner's screen instead of pretending a hidden launch worked.
  */
 object ShellLaunch {
     // VirtualDisplay flags, mirrored from DisplayManager so the service can pass

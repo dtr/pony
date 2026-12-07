@@ -48,7 +48,6 @@ object BackgroundHost {
         own?.release()
         own = null
         fallback = null
-        runCatching { ShizukuBridge.release(context) }
         BackgroundNotifier.hide(context)
     }
 
@@ -68,10 +67,6 @@ object BackgroundHost {
         // silently screenshotting the main screen.
         if (!explicitBackground) {
             fallback?.let { return ScreenTarget(it.placement, Display.DEFAULT_DISPLAY, width, height, null, null) }
-        }
-        if (VoicePrefs.shizukuEnhanced(context) && ShizukuBridge.granted()) {
-            val id = ShizukuBridge.ensureDisplay(context, width, height, context.resources.displayMetrics.densityDpi)
-            if (id > 0) return ScreenTarget("background", id, width, height, null)
         }
         val host = own ?: VirtualDisplayHost(context.applicationContext).also { own = it }
         val id = host.ensure(width, height, context.resources.displayMetrics.densityDpi)
@@ -126,9 +121,6 @@ object BackgroundHost {
             if (!wait.ok) return OpenResult(false, wait.error, main(context, null, null), wait.waitedMs)
             val ok = start(context, intent, null)
             return OpenResult(ok, if (ok) null else "app_not_found", main(context, null, null), wait.waitedMs)
-        }
-        if (VoicePrefs.shizukuEnhanced(context) && ShizukuBridge.granted()) {
-            openWithShell(context, packageName, intent)?.let { return it }
         }
         val (width, height) = DisplayPolicy.screenSize(context)
         val host = own ?: VirtualDisplayHost(context.applicationContext).also { own = it }
@@ -198,51 +190,19 @@ object BackgroundHost {
         }
     }
 
-    private fun openWithShell(context: Context, packageName: String, intent: Intent): OpenResult? {
-        val (width, height) = DisplayPolicy.screenSize(context)
-        val id = ShizukuBridge.ensureDisplay(context, width, height, context.resources.displayMetrics.densityDpi)
-        if (id <= 0) return null
-        // An untrusted shell display can't host another app: am start would bounce
-        // it onto the main screen without the owner's say-so. Leave that to the
-        // consent-gated full-screen path below.
-        if (!ShizukuBridge.trusted(context)) return null
-        runCatching { ShizukuBridge.setImePolicy(context, id) }
-        // Use the intent's own component. Only fall back to the launcher activity
-        // for a launcher intent — a settings-action intent must not be redirected
-        // to com.android.settings' home screen.
-        val component = intent.component?.flattenToShortString()
-            ?: (if (isLauncherIntent(intent)) resolveComponent(context, packageName) else null)
-            ?: return null
-        val launched = ShizukuBridge.launch(context, component, id)
-        if (!launched && !landed(context, packageName, id, launchOk = false)) return null
-        if (!landed(context, packageName, id, launchOk = launched)) return null
-        fallback = null
-        return OpenResult(true, null, ScreenTarget("background", id, width, height, null))
-    }
-
-    private fun isLauncherIntent(intent: Intent): Boolean =
-        intent.action == Intent.ACTION_MAIN && intent.categories?.contains(Intent.CATEGORY_LAUNCHER) == true
-
     /**
      * Waits briefly for [packageName] to actually lead the hidden display. A
      * refused app never arrives (it bounces to the main screen or fails), so this
      * returns false and the caller falls back instead of reporting "background".
      */
     private fun landed(context: Context, packageName: String, displayId: Int, launchOk: Boolean, timeoutMs: Long = 3_000L): Boolean {
-        val a11y = PonyAccessibilityService.instance
+        val a11y = PonyAccessibilityService.instance ?: return false
         val own = context.packageName
-        if (a11y == null) {
-            val dumped = ShizukuBridge.topPackage(context, displayId)
-            val main = ShizukuBridge.topPackage(context, Display.DEFAULT_DISPLAY)
-            return LaunchCheck.decide(packageName, dumped, main, own, launchOk, hiddenDisplayVisibleToA11y = false) ==
-                LaunchCheck.Landing.HIDDEN
-        }
         val deadline = System.currentTimeMillis() + timeoutMs
         var last: LaunchCheck.Landing = LaunchCheck.Landing.UNKNOWN
         while (System.currentTimeMillis() < deadline) {
-            val hidden = a11y.foregroundPackage(displayId) ?: ShizukuBridge.topPackage(context, displayId)
+            val hidden = a11y.foregroundPackage(displayId)
             val main = a11y.foregroundPackage(Display.DEFAULT_DISPLAY)
-                ?: ShizukuBridge.topPackage(context, Display.DEFAULT_DISPLAY)
             val sees = a11y.seesDisplay(displayId)
             last = LaunchCheck.decide(packageName, hidden, main, own, launchOk, sees)
             if (last == LaunchCheck.Landing.HIDDEN) return true
@@ -260,13 +220,6 @@ object BackgroundHost {
         if (last == LaunchCheck.Landing.HIDDEN) return true
         if (last == LaunchCheck.Landing.UNKNOWN && launchOk) return true
         return last == LaunchCheck.Landing.HIDDEN
-    }
-
-    private fun resolveComponent(context: Context, packageName: String): String? {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
-        val info = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) ?: return null
-        val activity = info.activityInfo ?: return null
-        return "$packageName/${activity.name}"
     }
 
     /** Samsung's pop-up view, or the platform freeform feature. Used only in the consent question. */
@@ -289,6 +242,7 @@ object BackgroundHost {
     }
 
     private fun allowed(context: Context, displayId: Int, intent: Intent): Boolean {
+        if (Build.VERSION.SDK_INT < 29) return false
         val manager = context.getSystemService(ActivityManager::class.java) ?: return false
         return try {
             manager.isActivityStartAllowedOnDisplay(context, displayId, intent)

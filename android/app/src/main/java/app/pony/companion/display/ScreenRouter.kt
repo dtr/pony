@@ -258,17 +258,7 @@ object ScreenRouter {
         return work(context, "Pressing $key") {
             val target = targetFor(context, params)
             if (target.displayId != Display.DEFAULT_DISPLAY) {
-                val code = when (key) {
-                    "back" -> 4
-                    "home" -> 3
-                    "recents" -> 187
-                    "enter" -> 66
-                    "search" -> 84
-                    else -> return@work ActionResult(false, "unknown_key", target, mapOf("key" to key))
-                }
-                val ok = ShizukuBridge.pressKey(context, target.displayId, code)
-                val error = if (ok) null else DisplayPolicy.KEY_NEEDS_SHELL
-                return@work ActionResult(ok, error, target, mapOf("key" to key))
+                return@work ActionResult(false, DisplayPolicy.KEY_NEEDS_SHELL, target, mapOf("key" to key))
             }
             val a11y = PonyAccessibilityService.instance ?: return@work off(target)
             val guard = guardTouch(context, a11y, target, null, null, watch)

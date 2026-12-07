@@ -78,7 +78,6 @@ import app.pony.companion.ui.screens.RoutinesState
 import app.pony.companion.ui.screens.SettingsScreen
 import app.pony.companion.ui.screens.SettingsState
 import app.pony.companion.ui.screens.SetupScreen
-import app.pony.companion.ui.screens.ShizukuSetupScreen
 import app.pony.companion.ui.screens.TaskDetailScreen
 import app.pony.companion.ui.screens.TryItScreen
 import app.pony.companion.ui.screens.UpdatesScreen
@@ -677,35 +676,11 @@ private fun Screen(route: Route, vm: PonyViewModel, actions: PonyActions, scanne
             state = AdvancedState(
                 clipboard = vm.clipboardPaste,
                 keyboardOn = readiness.keyboard,
-                shizuku = vm.shizukuEnhanced,
-                shizukuGranted = vm.shizukuGranted,
-                shizukuInstalled = vm.shizukuInstalled,
-                shizukuRunning = vm.shizukuRunning,
                 note = vm.note,
             ),
             onClipboard = vm::updateClipboardPaste,
             onKeyboard = actions.openKeyboardSettings,
             onPicker = actions.showKeyboardPicker,
-            onShizuku = vm::updateShizuku,
-            onSetupShizuku = { nav.push(Route.ShizukuSetup) },
-            onRestartShizuku = actions.openShizuku,
-            onBack = { nav.pop() },
-        )
-        Route.ShizukuSetup -> ShizukuSetupScreen(
-            state = app.pony.companion.ui.screens.ShizukuSetupState(
-                installed = vm.shizukuInstalled,
-                devOptions = vm.shizukuDevOptions,
-                running = vm.shizukuRunning,
-                granted = vm.shizukuGranted,
-            ),
-            onGetShizuku = actions.getShizuku,
-            onBuildNumber = actions.openBuildNumber,
-            onWirelessDebugging = actions.openWirelessDebugging,
-            onOpenShizuku = actions.openShizuku,
-            onGrant = actions.grantShizuku,
-            onGranted = { vm.updateShizuku(true) },
-            onRefresh = { vm.refreshShizuku() },
-            onDone = { nav.pop() },
             onBack = { nav.pop() },
         )
         Route.Updates -> UpdatesScreen(

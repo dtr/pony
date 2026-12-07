@@ -53,8 +53,6 @@ import app.pony.companion.ui.screens.PrivacyScreen
 import app.pony.companion.ui.screens.SettingsScreen
 import app.pony.companion.ui.screens.SettingsState
 import app.pony.companion.ui.screens.SetupScreen
-import app.pony.companion.ui.screens.ShizukuSetupScreen
-import app.pony.companion.ui.screens.ShizukuSetupState
 import app.pony.companion.ui.screens.TaskDetailScreen
 import app.pony.companion.ui.screens.TryItScreen
 import app.pony.companion.ui.screens.UpdatesScreen
@@ -308,19 +306,7 @@ class PonyScreenShots {
         )
     }
 
-    @Test fun advanced() = both("advanced") { AdvancedScreen(AdvancedState(false, true, false, false, false, false, null), {}, {}, {}, {}, {}, {}, {}) }
-
-    @Test fun shizukuSetupStart() = both("shizuku-setup-start") {
-        ShizukuSetupScreen(ShizukuSetupState(installed = false, devOptions = false, running = false, granted = false), {}, {}, {}, {}, {}, {}, {}, {}, {})
-    }
-
-    @Test fun shizukuSetupConnecting() = both("shizuku-setup-connecting") {
-        ShizukuSetupScreen(ShizukuSetupState(installed = true, devOptions = true, running = false, granted = false), {}, {}, {}, {}, {}, {}, {}, {}, {})
-    }
-
-    @Test fun shizukuSetupReady() = both("shizuku-setup-ready") {
-        ShizukuSetupScreen(ShizukuSetupState(installed = true, devOptions = true, running = true, granted = true), {}, {}, {}, {}, {}, {}, {}, {}, {})
-    }
+    @Test fun advanced() = both("advanced") { AdvancedScreen(AdvancedState(false, true, null), {}, {}, {}, {}) }
 
     @Test fun updatesAvailable() = both("updates-available") { UpdatesScreen(UpdateState.Available(manifest), "0.5.0", {}, {}, {}, {}) }
 

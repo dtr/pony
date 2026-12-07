@@ -541,10 +541,6 @@ private fun ChoiceCard(
 data class AdvancedState(
     val clipboard: Boolean,
     val keyboardOn: Boolean,
-    val shizuku: Boolean,
-    val shizukuGranted: Boolean,
-    val shizukuInstalled: Boolean,
-    val shizukuRunning: Boolean,
     val note: String?,
 )
 
@@ -554,9 +550,6 @@ fun AdvancedScreen(
     onClipboard: (Boolean) -> Unit,
     onKeyboard: () -> Unit,
     onPicker: () -> Unit,
-    onShizuku: (Boolean) -> Unit,
-    onSetupShizuku: () -> Unit,
-    onRestartShizuku: () -> Unit,
     onBack: () -> Unit,
 ) {
     PonyPage(title = "Advanced", subtitle = "The technical bits. Most people never need these.", onBack = onBack) {
@@ -584,42 +577,7 @@ fun AdvancedScreen(
                 if (state.keyboardOn) add { ListRow("Switch keyboard now", icon = PonyIcons.Command, onClick = onPicker) }
             },
         )
-        SectionHeader("Hidden screen")
-        PonyCard {
-            Text("Run apps out of sight (Shizuku)", style = Pony.type.titleSmall, color = Pony.colors.ink)
-            Text(
-                "Shizuku lets Pony run apps on a hidden screen. Pony walks you through turning it on, one step at a time.",
-                style = Pony.type.bodySmall,
-                color = Pony.colors.inkMuted,
-            )
-            val status = when {
-                state.shizukuGranted -> "Granted"
-                !state.shizukuInstalled -> "Not installed yet"
-                state.shizukuRunning -> "Running — not granted yet"
-                else -> "Installed — not running"
-            }
-            ToggleRow("Use Shizuku", state.shizuku, onShizuku, subtitle = status, icon = PonyIcons.Terminal)
-            when {
-                state.shizukuGranted ->
-                    Text("Apps can now run on Pony's hidden screen.", style = Pony.type.bodySmall, color = Pony.colors.success)
-                state.shizukuInstalled && !state.shizukuRunning -> {
-                    PonyButton("Restart Shizuku", onRestartShizuku, tone = ButtonTone.Primary, height = 48.dp, icon = PonyIcons.Refresh)
-                    Text(
-                        "Shizuku stops after each reboot. Open it and tap Start to use the hidden screen again.",
-                        style = Pony.type.bodySmall,
-                        color = Pony.colors.inkMuted,
-                    )
-                }
-                else -> PonyButton("Set up Shizuku", onSetupShizuku, tone = ButtonTone.Primary, height = 48.dp, icon = PonyIcons.Shield)
-            }
-            state.note?.let { Text(it, style = Pony.type.bodySmall, color = Pony.colors.iris) }
-        }
-        Banner(
-            "Wireless debugging over Tailscale",
-            Tone.Neutral,
-            body = "Power users can run adb connect 100.x.y.z:5555. Pony doesn't control the phone that way; pairing still uses the relay.",
-            icon = PonyIcons.Info,
-        )
+        state.note?.let { Text(it, style = Pony.type.bodySmall, color = Pony.colors.iris) }
     }
 }
 

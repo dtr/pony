@@ -2,6 +2,7 @@ package app.pony.companion.a11y
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import androidx.annotation.RequiresApi
 import android.app.Notification
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -35,6 +36,7 @@ import app.pony.companion.input.ImeBridge
 import app.pony.companion.input.ImeStatus
 import app.pony.companion.overlay.AppVisibility
 import app.pony.companion.overlay.OverlayHost
+import app.pony.companion.session.ProjectionCapture
 import app.pony.companion.session.Readiness
 import app.pony.companion.session.SessionRepository
 import app.pony.companion.voice.TapTarget
@@ -486,7 +488,10 @@ class PonyAccessibilityService : AccessibilityService() {
 
     fun screenshotJpeg(displayId: Int = Display.DEFAULT_DISPLAY): Result<ByteArray> {
         if (Build.VERSION.SDK_INT < 30) {
-            return Result.failure(UnsupportedOperationException("need_projection"))
+            if (displayId != Display.DEFAULT_DISPLAY) {
+                return Result.failure(IllegalStateException("screenshot_failed"))
+            }
+            return ProjectionCapture.captureJpeg(this)
         }
         // Never hand back an "ok" with no image: capture is retried, and an empty
         // frame is a failure, so the caller reports an error instead of success.
@@ -506,6 +511,7 @@ class PonyAccessibilityService : AccessibilityService() {
         return Result.failure(last)
     }
 
+    @RequiresApi(30)
     private fun captureJpeg(displayId: Int): Result<ByteArray> {
         val latch = CountDownLatch(1)
         var bitmap: Bitmap? = null
@@ -570,7 +576,10 @@ class PonyAccessibilityService : AccessibilityService() {
 
     /** A tiny grid of luma values for the current frame, for the cheap settle diff. Null when capture isn't available. */
     private fun captureLuma(displayId: Int, cols: Int = 24, rows: Int = 48): IntArray? {
-        if (Build.VERSION.SDK_INT < 30) return null
+        if (Build.VERSION.SDK_INT < 30) {
+            if (displayId != Display.DEFAULT_DISPLAY) return null
+            return ProjectionCapture.captureLuma(this, cols, rows)
+        }
         val latch = CountDownLatch(1)
         var luma: IntArray? = null
         takeScreenshot(
@@ -1148,7 +1157,7 @@ class PonyAccessibilityService : AccessibilityService() {
     }
 
     private fun onDefaultDisplay(event: AccessibilityEvent): Boolean =
-        Build.VERSION.SDK_INT < 30 || event.displayId == Display.DEFAULT_DISPLAY
+        Build.VERSION.SDK_INT < 33 || event.displayId == Display.DEFAULT_DISPLAY
 
     private fun isCallNotice(notice: Notification): Boolean {
         if (notice.category == Notification.CATEGORY_CALL) return true

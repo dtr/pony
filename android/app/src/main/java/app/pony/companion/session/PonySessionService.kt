@@ -294,12 +294,14 @@ class PonySessionService : Service(), RelayClient.Listener {
             captured.registerCallback(
                 object : MediaProjection.Callback() {
                     override fun onStop() {
+                        ProjectionCapture.unbind()
                         SessionRepository.setProjectionGranted(false)
                     }
                 },
                 Handler(Looper.getMainLooper()),
             )
             projection = captured
+            ProjectionCapture.bind(captured)
             SessionRepository.setProjectionGranted(true)
         }
     }
@@ -878,6 +880,7 @@ class PonySessionService : Service(), RelayClient.Listener {
         relay = null
         network?.let { callback -> runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback) } }
         network = null
+        ProjectionCapture.unbind()
         projection?.stop()
         projection = null
         keys = null
