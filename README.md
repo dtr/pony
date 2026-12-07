@@ -1,3 +1,30 @@
+# Pony (Android 9)
+
+Unofficial **Android 9 / API 28** port of [oroplex/pony](https://github.com/oroplex/pony). Not published or maintained by the original author. This tree builds on that project and stays under the same [MIT license](LICENSE).
+
+Package id: `app.pony.companion.android9`. Debug builds are `app.pony.companion.android9.debug`, so this port installs beside the original app. The launcher name is **Pony (Android 9)**.
+
+**Removed in this port:** Shizuku, the hidden background display, and wireless-debugging self-pairing.
+
+**Not available on Android 9:**
+
+- Background control on a virtual display. Placing other apps there needs API 29, and accessibility cannot see other displays before API 30.
+- Wireless debugging (an Android 11 platform feature; the self-pairing flow is gone).
+- The assistant role (`RoleManager` is API 29).
+- On-device speech recognition (API 31). Listening falls back to a system recognizer when one is installed.
+- The notification runtime permission dialog (`POST_NOTIFICATIONS` is API 33). On Android 9, notifications are granted at install.
+- Accessibility "restricted settings" (Android 13) and the full-screen-intent permission (Android 14).
+
+**Screenshots** below API 30 use MediaProjection, because `AccessibilityService.takeScreenshot` does not exist yet. Screen-share consent is requested when you pair (QR or link) and lasts only until the app process restarts.
+
+**Install** by sideloading the APK (`adb install path/to.apk`). There is no Play listing for this port. A release APK is signed only when a properties file **outside** this repo is present: Gradle property `ponyReleaseProps`, or `%USERPROFILE%\.pony-release\keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). If that file is missing, `assembleRelease` builds an unsigned APK instead of failing. Do not commit a keystore or passwords.
+
+The rest of this file is the upstream README and still describes the original app (Android 11+, package `app.pony.companion`).
+
+*Kurz: Inoffizielle Android-9-Fassung von oroplex/pony, MIT, nicht vom Original-Autor. Paket `app.pony.companion.android9` (Debug mit Suffix `.debug`), Installation per Sideload / `adb install`. Entfernt sind Shizuku, das versteckte Hintergrund-Display und die Wireless-Debugging-Selbstkopplung. Auf Android 9 fehlen Hintergrundbedienung auf einem virtuellen Display, Wireless Debugging, die Assistenten-Rolle, On-Device-Spracherkennung und der Benachrichtigungs-Laufzeitdialog. Screenshots laufen über MediaProjection; die Freigabe kommt beim Pairing und gilt nur bis zum Neustart der App.*
+
+---
+
 # Pony
 
 **Pony is the hands. You pick the brain.**
