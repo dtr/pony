@@ -89,6 +89,8 @@ class PonySessionService : Service(), RelayClient.Listener {
     @Volatile private var lastNetwork: Network? = null
     @Volatile private var ownerConfirmed = false
     @Volatile private var protocolVersion = 1
+    /** True after onRelayReady until the socket closes or a reconnect starts. */
+    @Volatile private var relayReady = false
     private val sendCounter = DirectionCounter()
     private val recvCounter = DirectionCounter()
 
@@ -132,7 +134,10 @@ class PonySessionService : Service(), RelayClient.Listener {
                 } catch (e: Exception) {
                     keepLinkAfterProjectionFailure(e)
                 }
-                worker.execute { ensureSession(null) }
+                worker.execute {
+                    ensureSession(null)
+                    restoreConnectedIfRelayReady()
+                }
                 return START_STICKY
             }
             ACTION_START -> {
@@ -187,6 +192,29 @@ class PonySessionService : Service(), RelayClient.Listener {
         if (PairingGate.shouldResume(saved, pairingToken, System.currentTimeMillis())) resume()
     }
 
+    /**
+     * Capture attach can land after onRelayReady already marked Connected.
+     * If something put Pairing back, restore the live status instead of
+     * waiting for the next reconnect.
+     */
+    private fun restoreConnectedIfRelayReady() {
+        val sessionLive = PairingGate.alreadyLive(snapshot, pairingToken = null, hasKeys = keys != null) && !ended.get()
+        val ui = SessionRepository.snapshot()
+        if (!ConnectionStatus.shouldRestoreConnected(ui.connection, sessionLive, relayReady)) return
+        val name = ui.clientName ?: snapshot?.clientName
+        SessionRepository.update {
+            it.copy(
+                connection = Connection.Connected,
+                status = connectedStatus(it.clientName ?: name),
+                peerAway = false,
+                reconnectAttempt = 0,
+                nextRetryAt = null,
+                lastError = null,
+            )
+        }
+        updateNotification(connectedStatus(name))
+    }
+
     private fun keepLinkAfterProjectionFailure(e: Exception) {
         val message = "Could not start screen sharing: ${e.message}"
         append("error", message, false)
@@ -202,6 +230,7 @@ class PonySessionService : Service(), RelayClient.Listener {
             return
         }
         if (PairingGate.alreadyLive(snapshot, pairing.token, keys != null) && !ended.get()) return
+        relayReady = false
         relay?.close()
         relay = null
         val pair = SessionCrypto.generateKeyPair()
@@ -295,6 +324,7 @@ class PonySessionService : Service(), RelayClient.Listener {
     private fun connect() {
         val snap = snapshot ?: return
         if (ended.get()) return
+        relayReady = false
         relay?.close()
         val client = RelayClient(snap.relay, snap.token, "phone", this)
         relay = client
@@ -314,6 +344,7 @@ class PonySessionService : Service(), RelayClient.Listener {
 
     private fun scheduleReconnect(why: String) {
         if (ended.get()) return
+        relayReady = false
         relay?.close()
         relay = null
         VoiceBus.inbox.forgetListener()
@@ -385,6 +416,7 @@ class PonySessionService : Service(), RelayClient.Listener {
     }
 
     override fun onRelayReady(resumed: Boolean) {
+        relayReady = true
         linkEpoch.incrementAndGet()
         backoff.reset()
         retry?.cancel(false)
@@ -994,6 +1026,7 @@ class PonySessionService : Service(), RelayClient.Listener {
 
     override fun onClosed(reason: String, fatal: Boolean) {
         if (ended.get()) return
+        relayReady = false
         linkEpoch.incrementAndGet()
         if (fatal) {
             worker.execute { end(if (reason == "peer_left") "Your assistant disconnected" else "The session ended ($reason)", bye = false) }
@@ -1008,7 +1041,10 @@ class PonySessionService : Service(), RelayClient.Listener {
         when {
             message == "peer_missing" || message == "hello_required" || message == "bad_json" -> Unit
             fatal -> worker.execute { end(endReason(message), bye = false) }
-            else -> worker.execute { scheduleReconnect(message) }
+            else -> {
+                relayReady = false
+                worker.execute { scheduleReconnect(message) }
+            }
         }
     }
 
@@ -1036,6 +1072,7 @@ class PonySessionService : Service(), RelayClient.Listener {
         expiry = null
         retry?.cancel(false)
         retry = null
+        relayReady = false
         relay?.close()
         relay = null
         network?.let { callback -> runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback) } }
