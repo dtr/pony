@@ -37,6 +37,46 @@ class VoiceRiskTest {
     }
 
     @Test
+    fun safetyPolicyInitializesAndFlagsEnglishRiskyLabels() {
+        assertEquals("payment", reason("Pay now"))
+        assertEquals("delete", reason("Delete"))
+        assertEquals("send", reason("Send"))
+        assertEquals("Pay?", prompt("Pay now"))
+        assertEquals("Delete this?", prompt("Delete"))
+        assertEquals("Send this?", prompt("Send"))
+    }
+
+    @Test
+    fun safetyPolicyMatchesGermanUmlautLabels() {
+        assertEquals("delete", reason("löschen"))
+        assertEquals("delete", reason("LÖSCHEN"))
+        assertEquals("transfer", reason("überweisen"))
+        assertEquals("post", reason("veröffentlichen"))
+        assertEquals("Delete this?", prompt("löschen"))
+        assertEquals("Transfer this?", prompt("überweisen"))
+        assertEquals("Post this?", prompt("veröffentlichen"))
+        val confirmAmount = SafetyPolicy.forAction("tap", TapTarget("Bestätigen $12.00"))
+        assertTrue(confirmAmount is Verdict.Confirm)
+        assertEquals("payment", (confirmAmount as Verdict.Confirm).reason)
+        val security = SafetyPolicy.forAction("tap", TapTarget("ändern des Passworts"))
+        assertTrue(security is Verdict.Confirm)
+        assertEquals("security", (security as Verdict.Confirm).reason)
+        val factory = SafetyPolicy.forAction("tap", TapTarget("restablecer de fábrica"))
+        assertTrue(factory is Verdict.Confirm)
+        assertEquals("security", (factory as Verdict.Confirm).reason)
+    }
+
+    @Test
+    fun safetyPolicyDoesNotMatchEmbeddedSubstrings() {
+        assertEquals(Verdict.Allow, SafetyPolicy.forAction("tap", TapTarget("Recall")))
+        assertEquals(Verdict.Allow, SafetyPolicy.forAction("tap", TapTarget("Display")))
+        assertEquals(Verdict.Allow, SafetyPolicy.forAction("tap", TapTarget("ablöschen")))
+        assertEquals(Verdict.Allow, SafetyPolicy.forAction("tap", TapTarget("überweisungen")))
+        assertNull(VoiceRisk.promptFor("tap", "Recall"))
+        assertNull(VoiceRisk.promptFor("tap", "Display"))
+    }
+
+    @Test
     fun stopAndYesAreExplicit() {
         assertTrue(VoiceWords.isStop("Stop"))
         assertTrue(VoiceWords.isStop("stop pony"))
@@ -46,4 +86,10 @@ class VoiceRiskTest {
         assertTrue(!VoiceWords.isYes("yesterday"))
         assertTrue(!VoiceWords.isStop("unstoppable"))
     }
+
+    private fun prompt(label: String): String? =
+        (SafetyPolicy.forAction("tap", TapTarget(label)) as? Verdict.Confirm)?.prompt
+
+    private fun reason(label: String): String? =
+        (SafetyPolicy.forAction("tap", TapTarget(label)) as? Verdict.Confirm)?.reason
 }

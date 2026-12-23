@@ -17,6 +17,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Base64
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import app.pony.companion.BuildConfig
@@ -492,6 +493,10 @@ class PonySessionService : Service(), RelayClient.Listener {
                 try {
                     ActionGate.claim(plain.id)
                     handle(plain, ticket)
+                } catch (t: Throwable) {
+                    Log.e(TAG, "command ${plain.op ?: "unknown"} failed", t)
+                    append(plain.op ?: "action", "internal_error", false)
+                    Cmd(false, "internal_error", JSONObject().put("reason", "internal_error"))
                 } finally {
                     ActionGate.forget(plain.id)
                 }
@@ -841,9 +846,10 @@ class PonySessionService : Service(), RelayClient.Listener {
                 }
                 else -> Cmd(false, "unknown_op:$op").also { append(op ?: "unknown", "rejected", false) }
             }
-        } catch (e: Exception) {
-            append(op ?: "error", e.message ?: "exception", false)
-            Cmd(false, e.message ?: "error")
+        } catch (t: Throwable) {
+            Log.e(TAG, "handle ${op ?: "command"} failed", t)
+            append(op ?: "error", "internal_error", false)
+            Cmd(false, "internal_error", JSONObject().put("reason", "internal_error"))
         }
     }
 
@@ -1162,6 +1168,7 @@ class PonySessionService : Service(), RelayClient.Listener {
     )
 
     companion object {
+        private const val TAG = "PonySession"
         const val ACTION_START = "app.pony.companion.START"
         const val ACTION_STOP = "app.pony.companion.STOP"
         const val ACTION_RESUME = "app.pony.companion.RESUME"
