@@ -8,7 +8,7 @@ Upstream (`oroplex/pony`) was retired on December 21, 2026. This port includes t
 
 Package id: `app.pony.companion.android9`. Debug builds are `app.pony.companion.android9.debug` and install beside the original. The launcher name is **Pony (Android 9)**.
 
-**Install.** Download `pony-android9-*.apk` from this fork's [Releases](https://github.com/dtr/pony/releases) and sideload it: open the file on the device (allow installs from unknown sources) or run `adb install pony-android9-v0.2.1.apk`. There is no Play listing for this port. Users running `v0.1-android9` (based on 0.6.4) should replace it with `v0.2.1-android9`.
+**Install.** Download `pony-android9-*.apk` from this fork's [Releases](https://github.com/dtr/pony/releases) and sideload it: open the file on the device (allow installs from unknown sources) or run `adb install pony-android9-v0.2.2.apk`. There is no Play listing for this port. Users running `v0.1-android9` (based on 0.6.4) should replace it with `v0.2.2-android9`.
 
 **Limits:**
 
