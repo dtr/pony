@@ -41,7 +41,7 @@ android {
         applicationId = "app.pony.companion.android9"
         minSdk = 28
         targetSdk = 36
-        versionCode = 13
+        versionCode = 14
         versionName = "0.6.5-android9.1"
         ndk {
             abiFilters += listOf("arm64-v8a")

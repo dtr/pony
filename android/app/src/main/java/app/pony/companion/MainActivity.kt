@@ -76,8 +76,10 @@ class MainActivity : ComponentActivity() {
             } else {
                 PonySessionService.start(this, qr, result.resultCode, result.data)
             }
+            vm.markPairCaptureGranted()
         } else {
-            if (qr != null) vm.holdLink(qr)
+            vm.clearPairCaptureGranted()
+            if (qr != null) vm.holdPairing(qr)
             vm.scanError = "Screen sharing was declined. Pony asks once per session and won't connect without it."
         }
     }
