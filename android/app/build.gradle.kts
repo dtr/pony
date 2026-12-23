@@ -5,23 +5,62 @@ plugins {
     id("io.github.takahirom.roborazzi")
 }
 
+import java.io.FileInputStream
+import java.util.Properties
+
 val screenshotDir: String = providers.environmentVariable("PONY_SCREENSHOTS").orNull
     ?: layout.buildDirectory.dir("outputs/roborazzi").get().asFile.absolutePath
+
+// Release signing lives outside the repo. -PponyReleaseProps=<file> overrides the default.
+// Missing file → assembleRelease stays unsigned (no signingConfig).
+val releasePropsFile: File = providers.gradleProperty("ponyReleaseProps").orNull
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?.let { file(it) }
+    ?: File(System.getProperty("user.home"), ".pony-release/keystore.properties")
+
+val releaseKeystore: Properties? = releasePropsFile.takeIf { it.isFile }?.let { propsFile ->
+    Properties().apply {
+        FileInputStream(propsFile).use { load(it) }
+    }
+}
+
+fun Properties.releaseKey(name: String): String {
+    val value = getProperty(name)?.trim().orEmpty()
+    if (value.isEmpty()) {
+        error("$releasePropsFile is missing '$name' (expected storeFile, storePassword, keyAlias, keyPassword)")
+    }
+    return value
+}
+
 
 android {
     namespace = "app.pony.companion"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.pony.companion"
+        applicationId = "app.pony.companion.dtr"
         minSdk = 29
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.6.5"
+        versionCode = 14
+        versionName = "0.6.5-dtr.2"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    if (releaseKeystore != null) {
+        signingConfigs {
+            create("release") {
+                val storePath = releaseKeystore.releaseKey("storeFile")
+                val store = File(storePath)
+                storeFile = if (store.isAbsolute) store else File(releasePropsFile.parentFile, storePath)
+                storePassword = releaseKeystore.releaseKey("storePassword")
+                keyAlias = releaseKeystore.releaseKey("keyAlias")
+                keyPassword = releaseKeystore.releaseKey("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -36,6 +75,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            if (releaseKeystore != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
