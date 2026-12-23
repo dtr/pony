@@ -7,6 +7,9 @@ import java.net.URLEncoder
  * The API key is a header, never a body or URL field.
  */
 object AdapterRequests {
+    /** Room for a key check on models that think before they answer. */
+    private const val PROBE_TOKENS = 256
+
     val tools: List<ToolSpec> = listOf(
         ToolSpec(
             "tap",
@@ -230,13 +233,29 @@ object AdapterRequests {
             "model" to JsonValue.str(model),
             "messages" to JsonValue.arr(messages.map { openAiMessage(it) }),
         )
-        if (!includeTools) body["max_tokens"] = JsonValue.num(16)
+        if (preset == ProviderPreset.OPENAI) {
+            // OpenAI's current models refuse max_tokens, and a very small cap can fail
+            // the key check outright, so give it room.
+            if (!includeTools) body["max_completion_tokens"] = JsonValue.num(PROBE_TOKENS)
+            if (needsReasoningOff(model)) body["reasoning_effort"] = JsonValue.str("none")
+        } else if (!includeTools) {
+            body["max_tokens"] = JsonValue.num(16)
+        }
         if (includeTools) body["tools"] = JsonValue.arr(tools.map { openAiTool(it) })
         return AdapterRequest(
             url = "$base/chat/completions",
             headers = headers,
             body = JsonValue.Obj(body.toList()).encode(),
         )
+    }
+
+    /**
+     * GPT-5.6 and GPT-6 only take function tools on Chat Completions with reasoning
+     * off. Astra has no "none" setting, so it is left alone.
+     */
+    internal fun needsReasoningOff(model: String): Boolean {
+        val name = model.trim().lowercase()
+        return (name.startsWith("gpt-5.6") || name.startsWith("gpt-6")) && !name.contains("astra")
     }
 
     private fun openAiMessage(message: LoopMessage): JsonValue {
@@ -382,7 +401,7 @@ object AdapterRequests {
         includeTools: Boolean,
     ): AdapterRequest {
         val system = messages.filter { it.role == "system" }.joinToString("\n") { it.text }
-        val contents = messages.filter { it.role != "system" }.map { geminiContent(it) }
+        val contents = geminiContents(messages.filter { it.role != "system" })
         val encodedModel = URLEncoder.encode(model, "UTF-8")
         val body = linkedMapOf(
             "contents" to JsonValue.arr(contents),
@@ -399,7 +418,8 @@ object AdapterRequests {
                 ),
             )
         } else {
-            body["generationConfig"] = JsonValue.obj("maxOutputTokens" to JsonValue.num(16))
+            // Thinking counts against this cap, so 16 tokens could come back empty.
+            body["generationConfig"] = JsonValue.obj("maxOutputTokens" to JsonValue.num(PROBE_TOKENS))
         }
         return AdapterRequest(
             url = "$base/models/$encodedModel:generateContent",
@@ -411,34 +431,58 @@ object AdapterRequests {
         )
     }
 
+    /**
+     * Gemini wants every result from one model turn together in a single content, right
+     * after the calls. Each result carries the function's name, plus the call's id when
+     * Gemini sent one.
+     */
+    private fun geminiContents(messages: List<LoopMessage>): List<JsonValue> {
+        val out = mutableListOf<JsonValue>()
+        val names = mutableMapOf<String, String>()
+        val results = mutableListOf<JsonValue>()
+        fun flush() {
+            if (results.isEmpty()) return
+            out += JsonValue.obj("role" to JsonValue.str("user"), "parts" to JsonValue.arr(results.toList()))
+            results.clear()
+        }
+        messages.forEach { message ->
+            if (message.role == "tool") {
+                val id = message.toolCallId ?: "tool"
+                val name = names[id] ?: id
+                val fields = mutableListOf<Pair<String, JsonValue>>()
+                if (id != name) fields += "id" to JsonValue.str(id)
+                fields += "name" to JsonValue.str(name)
+                fields += "response" to JsonValue.obj("output" to JsonValue.str(message.text))
+                results += JsonValue.obj("functionResponse" to JsonValue.Obj(fields))
+            } else {
+                flush()
+                message.calls.forEach { names[it.id.ifBlank { it.name }] = it.name }
+                out += geminiContent(message)
+            }
+        }
+        flush()
+        return out
+    }
+
     private fun geminiContent(message: LoopMessage): JsonValue {
         val role = if (message.role == "assistant") "model" else "user"
         val parts = mutableListOf<JsonValue>()
-        if (message.role == "tool") {
+        if (message.text.isNotBlank()) parts += JsonValue.obj("text" to JsonValue.str(message.text))
+        if (message.imageBase64 != null) {
             parts += JsonValue.obj(
-                "functionResponse" to JsonValue.obj(
-                    "name" to JsonValue.str(message.toolCallId ?: "tool"),
-                    "response" to JsonValue.obj("output" to JsonValue.str(message.text)),
+                "inlineData" to JsonValue.obj(
+                    "mimeType" to JsonValue.str("image/jpeg"),
+                    "data" to JsonValue.str(message.imageBase64),
                 ),
             )
-        } else {
-            if (message.text.isNotBlank()) parts += JsonValue.obj("text" to JsonValue.str(message.text))
-            if (message.imageBase64 != null) {
-                parts += JsonValue.obj(
-                    "inlineData" to JsonValue.obj(
-                        "mimeType" to JsonValue.str("image/jpeg"),
-                        "data" to JsonValue.str(message.imageBase64),
-                    ),
-                )
-            }
-            message.calls.forEach { call ->
-                parts += JsonValue.obj(
-                    "functionCall" to JsonValue.obj(
-                        "name" to JsonValue.str(call.name),
-                        "args" to argsObject(call.args),
-                    ),
-                )
-            }
+        }
+        message.calls.forEach { call ->
+            parts += call.native ?: JsonValue.obj(
+                "functionCall" to JsonValue.obj(
+                    "name" to JsonValue.str(call.name),
+                    "args" to argsObject(call.args),
+                ),
+            )
         }
         if (parts.isEmpty()) parts += JsonValue.obj("text" to JsonValue.str(""))
         return JsonValue.obj("role" to JsonValue.str(role), "parts" to JsonValue.arr(parts))
@@ -502,13 +546,17 @@ object AdapterRequests {
     private fun parseGemini(root: JsonValue): ModelTurn {
         val parts = root.obj("candidates")?.arrOrNull()?.firstOrNull()
             ?.obj("content")?.obj("parts")?.arrOrNull().orEmpty()
-        val text = parts.mapNotNull { it.obj("text")?.asString() }.joinToString("\n")
+        // A part marked as a thought is the model's notes, not something to say to the owner.
+        val text = parts.filterNot { (it.obj("thought") as? JsonValue.Bool)?.value == true }
+            .mapNotNull { it.obj("text")?.asString() }.joinToString("\n")
         val calls = parts.mapNotNull { part ->
             val call = part.obj("functionCall") ?: return@mapNotNull null
+            val name = call.obj("name")?.asString().orEmpty()
             ToolCall(
-                id = call.obj("name")?.asString().orEmpty(),
-                name = call.obj("name")?.asString().orEmpty(),
+                id = call.obj("id")?.asString().orEmpty().ifBlank { name },
+                name = name,
                 args = call.obj("args")?.let { objectArgs(it) } ?: emptyMap(),
+                native = part,
             )
         }.filter { it.name.isNotBlank() }
         return ModelTurn(text = text, calls = calls)

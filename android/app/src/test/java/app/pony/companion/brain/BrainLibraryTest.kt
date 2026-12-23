@@ -181,4 +181,21 @@ class BrainLibraryTest {
         delete()
         mkdirs()
     }
+
+    @Test
+    fun retiredGeminiAndOpenAiDefaultsMoveToTheCurrentOnes() {
+        val root = tempRoot()
+        val box = JceSecretBox.random()
+        val library = BrainLibrary(root, box)
+        val saved = listOf(
+            Triple(ProviderPreset.GEMINI, "gemini-2.5-flash", "gemini-3.8-flash"),
+            Triple(ProviderPreset.OPENAI, "gpt-4.1", "gpt-6-luna"),
+            Triple(ProviderPreset.OPENROUTER, "openai/gpt-4.1", "openai/gpt-6-luna"),
+            Triple(ProviderPreset.GEMINI, "gemini-3.6-pro", "gemini-3.6-pro"),
+        ).map { (preset, old, expected) ->
+            library.save(ProviderDraft(null, "$preset $old", preset, old, preset.defaultBaseUrl, "sk-PLAINTEXT-secret-4444")).id to expected
+        }
+        val reopened = BrainLibrary(root, box)
+        saved.forEach { (id, expected) -> assertEquals(expected, reopened.get(id)!!.model) }
+    }
 }

@@ -4,6 +4,12 @@ data class ToolCall(
     val id: String,
     val name: String,
     val args: Map<String, String>,
+    /**
+     * The provider's own part for this call, sent back untouched in the history.
+     * Gemini 3 and later attach a thought signature here and want it returned
+     * exactly as received. Null for providers that don't need it.
+     */
+    val native: JsonValue? = null,
 )
 
 data class LoopMessage(

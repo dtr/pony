@@ -4,21 +4,32 @@ import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 
 object UiTreeDumper {
-    fun dump(root: AccessibilityNodeInfo?): String {
+    /** Labels for the on-phone brain, whose whole tree is capped, so long ones can't crowd out later rows. */
+    const val SHORT_TEXT = 80
+
+    /** Default for a paired assistant: enough for a chat message or a paragraph. */
+    const val DEFAULT_TEXT = 2_000
+
+    /** The most a caller may ask for per label. */
+    const val MAX_TEXT = 8_000
+
+    fun textLimit(requested: Int?): Int = (requested ?: DEFAULT_TEXT).coerceIn(1, MAX_TEXT)
+
+    fun dump(root: AccessibilityNodeInfo?, maxText: Int = SHORT_TEXT): String {
         if (root == null) return "(no active window)"
         // Roots pulled from a freeform window handle can be stale, dropping rows
         // the owner can see (the Developer options switch, menu items). A refresh
         // repopulates the child count before the walk.
         runCatching { root.refresh() }
         val out = StringBuilder()
-        walk(root, 0, out)
+        walk(root, 0, out, maxText)
         return out.toString().trimEnd()
     }
 
-    private fun walk(node: AccessibilityNodeInfo, depth: Int, out: StringBuilder) {
+    private fun walk(node: AccessibilityNodeInfo, depth: Int, out: StringBuilder, maxText: Int) {
         val cls = node.className?.toString()?.substringAfterLast('.') ?: "View"
         val bounds = Rect().also { node.getBoundsInScreen(it) }
-        val text = visibleText(node)
+        val text = visibleText(node, maxText)
         val flags = nodeFlags(
             clickable = node.isClickable,
             editable = node.isEditable,
@@ -32,7 +43,7 @@ object UiTreeDumper {
         out.append('\n')
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            walk(child, depth + 1, out)
+            walk(child, depth + 1, out, maxText)
             child.recycle()
         }
     }
@@ -72,13 +83,20 @@ object UiTreeDumper {
         return out.toString()
     }
 
-    fun visibleText(node: AccessibilityNodeInfo): String? {
+    fun visibleText(node: AccessibilityNodeInfo, maxText: Int = SHORT_TEXT): String? {
         if (TextEntry.isPasswordField(node.isPassword, node.inputType)) return "[password]"
         val raw = sequenceOf(node.text, node.contentDescription, node.hintText)
             .mapNotNull { it?.toString()?.trim() }
             .firstOrNull { it.isNotEmpty() }
             ?: return null
-        return "\"${raw.replace("\n", " ").take(80)}\""
+        return "\"${clip(raw.replace("\n", " "), maxText)}\""
+    }
+
+    /** Cuts [text] to [max] characters and marks the cut with "…", never splitting an emoji. */
+    fun clip(text: String, max: Int): String {
+        if (text.length <= max) return text
+        val end = if (max > 0 && text[max - 1].isHighSurrogate()) max - 1 else max
+        return text.substring(0, end) + "…"
     }
 
     fun focusedEditable(root: AccessibilityNodeInfo?): AccessibilityNodeInfo? {

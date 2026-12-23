@@ -461,6 +461,9 @@ fun ConnectionScreen(
     onBack: () -> Unit,
 ) {
     var draft by remember(state.privateRelay) { mutableStateOf(state.privateRelay) }
+    // Tapping Private network selects it right away. The saved choice only changes
+    // once there is an address to use, so a half-finished edit can't break pairing.
+    var choosingPrivate by remember(state.cloud) { mutableStateOf(!state.cloud) }
     PonyPage(title = "Connection", subtitle = "Every session is end-to-end encrypted. The relay only passes sealed messages along.", onBack = onBack) {
         if (state.connected) {
             PonyCard(border = Pony.colors.success.copy(alpha = 0.4f)) {
@@ -474,18 +477,25 @@ fun ConnectionScreen(
                 PonyButton("Disconnect", onDisconnect, tone = ButtonTone.Secondary, icon = PonyIcons.Unplug, height = 48.dp)
             }
         }
+        SectionHeader("For new pairings")
         ChoiceCard(
             title = "Pony Cloud",
             body = "The easiest way. Grok Bot pairs here unless its link names another relay.",
-            selected = state.cloud,
+            selected = !choosingPrivate,
             tag = "Recommended",
-            onClick = onCloud,
+            onClick = {
+                choosingPrivate = false
+                onCloud()
+            },
         )
         ChoiceCard(
             title = "Private network",
             body = "Tailscale or your own relay on your home network.",
-            selected = !state.cloud,
-            onClick = { if (state.privateRelay.isNotBlank()) onSavePrivate(state.privateRelay) },
+            selected = choosingPrivate,
+            onClick = {
+                choosingPrivate = true
+                if (state.privateRelay.isNotBlank()) onSavePrivate(state.privateRelay)
+            },
         ) {
             PonyTextField(
                 value = draft,
@@ -493,10 +503,11 @@ fun ConnectionScreen(
                 label = "Relay address",
                 placeholder = "http://100.x.y.z:8787",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                enabled = choosingPrivate,
                 error = error,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                PonyButton("Save", { onSavePrivate(draft) }, enabled = draft.isNotBlank(), height = 48.dp, modifier = Modifier.weight(1f))
+                PonyButton("Save", { onSavePrivate(draft) }, enabled = choosingPrivate && draft.isNotBlank(), height = 48.dp, modifier = Modifier.weight(1f))
                 PonyButton("About Tailscale", onTailscale, tone = ButtonTone.Secondary, height = 48.dp, modifier = Modifier.weight(1f))
             }
         }

@@ -2,11 +2,13 @@
 
 Unofficial **Android 9 / API 28** port of [oroplex/pony](https://github.com/oroplex/pony). This tree stays under the same [MIT license](LICENSE).
 
+Upstream (`oroplex/pony`) was retired on December 21, 2026. This port includes the 0.6.5 security fixes: the pairing gate, protocol v2 with replay protection, SafetyPolicy on all acting verbs, and encrypted computer-side pairing state.
+
 **Why this port exists.** The original app requires `minSdk` 29 and depends on Shizuku or Wireless Debugging (Android 11+). Devices that stayed on Android 9 — a Huawei MediaPad M5 or an Amazon Fire HD 10, for example — need this build. It targets API 28 and drops both of those dependencies.
 
 Package id: `app.pony.companion.android9`. Debug builds are `app.pony.companion.android9.debug` and install beside the original. The launcher name is **Pony (Android 9)**.
 
-**Install.** Download `pony-android9-*.apk` from this fork's [Releases](https://github.com/dtr/pony/releases) and sideload it: open the file on the device (allow installs from unknown sources) or run `adb install pony-android9-v0.1.apk`. There is no Play listing for this port.
+**Install.** Download `pony-android9-*.apk` from this fork's [Releases](https://github.com/dtr/pony/releases) and sideload it: open the file on the device (allow installs from unknown sources) or run `adb install pony-android9-v0.2.apk`. There is no Play listing for this port. Users running `v0.1-android9` (based on 0.6.4) should replace it with `v0.2-android9`.
 
 **Limits:**
 
@@ -17,10 +19,10 @@ Package id: `app.pony.companion.android9`. Debug builds are `app.pony.companion.
 - No exact alarms and no full-screen notifications.
 - Fine haptics (composition primitives) are missing.
 - Other apps always open on the main screen.
-- Screenshots use the MediaProjection grant from pairing. After the app restarts that grant is gone, so pair again.
+- Screenshots use MediaProjection. Capture starts only after you tap **It matches**. After the app restarts that grant is gone, so pair again.
 - If an old pairing is still hanging, open **Brains** in Pony, tap **Disconnect** on that connection, then scan the new QR code.
 
-**Status.** Unofficial. Not supported or endorsed by the original author. Please report bugs in this fork's issue tracker: [github.com/dtr/pony](https://github.com/dtr/pony). Tested on a Huawei MediaPad M5 (CMR-W09), Android 9. Other devices are untested.
+**Status.** This port is unofficial and provided as-is, without security or other warranty. Not supported or endorsed by the original author. Please report bugs in this fork's issue tracker: [github.com/dtr/pony](https://github.com/dtr/pony). Tested on a Huawei MediaPad M5 (CMR-W09), Android 9. Other devices are untested.
 
 **Building and signing this port yourself.** A release build is signed only when a properties file **outside** the repo is present: Gradle property `ponyReleaseProps`, or `%USERPROFILE%\.pony-release\keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Without it, `assembleRelease` produces an unsigned APK. Never commit a keystore or its passwords. An APK signed with your own key cannot update an install of the release APK from this fork, and the other way around.
 
@@ -28,7 +30,18 @@ The rest of this file is the upstream README and still describes the original ap
 
 ---
 
-# Pony
+# Pony (retired)
+
+> **Pony was retired on December 21, 2026.** It is no longer maintained, and Pony Cloud and the in-app updates are offline.
+>
+> **If you have Pony 0.6.4 or older on your phone, please uninstall it.** It has known security problems, and no update is coming.
+>
+> The code here includes the 0.6.5 security fixes. They were never released as an app or tried on a real phone, so test before you rely on them. The license is MIT: you're welcome to fork Pony and carry it on.
+
+Thank you to everyone who tried it, reported bugs, and sent security findings.
+
+The rest of this page describes Pony as it was built.
+
 
 **Pony is the hands. You pick the brain.**
 
@@ -36,10 +49,7 @@ Pony is a harness for your Android phone. Claude, Grok, Gemini, OpenAI, or any M
 
 The agent never needs a vendor SDK. Pony shares the screen, reads the UI tree, and performs the gestures. You choose which model — or which MCP host — is in charge.
 
-- **Site:** [pony.karlmagendavid.com](https://pony.karlmagendavid.com)
-- **APK:** [pony-latest.apk](https://github.com/oroplex/pony/releases/latest/download/pony-latest.apk), the signed APK for the current release. Signed APKs are published on [GitHub Releases](https://github.com/oroplex/pony/releases/latest). [latest.json](https://download.pony.karlmagendavid.com/latest.json) lists the current signed version and its SHA-256.
-- **Code:** [github.com/oroplex/pony](https://github.com/oroplex/pony)
-- **This tree:** 0.6.4 (versionCode 11), MIT licensed
+- **This tree:** 0.6.5 (versionCode 12), MIT licensed
 
 ## What it is
 
@@ -65,7 +75,7 @@ Pick whichever fits. The phone side is the same app in every case.
 | **Any MCP host**: Claude Desktop, Claude Code, Cursor, and others | The Pony MCP server ([below](#mcp-setup)) | Yes, Node.js 20+ |
 | **Grok Bot**, through the [Pony template](https://x.ai/bot/Kh1wQPniQK4R2l9k3XE1L) | A Grok Bot account. No API key. | No |
 
-The default relay is Pony Cloud at `https://relay.pony.karlmagendavid.com`. A private relay — including Tailscale or your own machine — is a first-class choice. End-to-end encryption stays on in every mode.
+The old default relay, Pony Cloud, is offline. To use this code you need your own relay (see `relay/` and `docker-compose.yml`), for example over Tailscale. End-to-end encryption stays on in every mode.
 
 ## Requirements
 
@@ -77,14 +87,11 @@ Distribution is a sideloaded APK, not Google Play. See [PLAY_POLICY.md](PLAY_POL
 
 ## Install
 
-1. On the phone, download [pony-latest.apk](https://github.com/oroplex/pony/releases/latest/download/pony-latest.apk) and open it. If Android asks, allow your browser to install unknown apps. (Optional: check the file against the SHA-256 above.)
-2. Open Pony, read what it does, and agree to the privacy promise.
-3. Turn on **Pony control** in **Settings › Accessibility**. On Android 13 and newer the switch may be greyed out: first open Pony's **App info**, tap the **⋮** menu, and choose **Allow restricted settings**.
-4. Run the first task if you like (Pony opens Calculator and adds 2 + 2).
+There is no app to download any more. [Build it from source](#build-from-source).
 
 ## Pair a brain
 
-A key on the phone needs no pairing. For an MCP host or Grok Bot, the quickest way to pair is a one-tap `https://download.pony.karlmagendavid.com/pair…` link: open it on the phone and it hands the pairing to Pony. The QR is the fallback when the link is on another screen: scan it (**Scan code** on Pony's pairing screen), or paste the link (**Paste link**). Either way, compare the six-digit safety code on both sides, tap **It matches**, and accept screen sharing (**Share entire screen**). A pairing token lasts 15 minutes.
+A key on the phone needs no pairing. For an MCP host or Grok Bot, the quickest way to pair is a one-tap `https://download.pony.karlmagendavid.com/pair…` link: open it on the phone and it hands the pairing to Pony. The QR is the fallback when the link is on another screen: scan it (**Scan code** on Pony's pairing screen), or paste the link (**Paste link**). Either way, compare the six-digit safety code on both sides, tap **It matches**, and accept screen sharing (**Share entire screen**). A pairing token lasts 15 minutes. Screen sharing and commands stay off until you tap **It matches**.
 
 **Your own key (no computer)**
 
@@ -98,7 +105,7 @@ A key on the phone needs no pairing. For an MCP host or Grok Bot, the quickest w
 2. Ask the assistant to pair. It calls `pair`, which returns the one-tap link (`pairPageLink`), a `pony://pair` link, and a QR image.
 3. Open the link on the phone, or scan the QR. Compare the safety code, tap **It matches**, and share the screen.
 
-In listen mode the server remembers the pairing (`~/.pony/mcp.json`) and rejoins on start.
+In listen mode the server remembers the pairing (`~/.pony/mcp.json`, encrypted, mode `600`) and rejoins on start.
 
 **Grok Bot**
 
@@ -121,7 +128,7 @@ Point the MCP host at `http://127.0.0.1:43123/mcp`. For a stdio host, launch the
     "pony": {
       "command": "/absolute/path/to/pony/node_modules/.bin/tsx",
       "args": ["/absolute/path/to/pony/packages/mcp/src/cli.ts", "--listen"],
-      "env": { "PONY_RELAY": "https://relay.pony.karlmagendavid.com" }
+      "env": { "PONY_RELAY": "https://your-relay.example.com" }
     }
   }
 }
@@ -136,6 +143,10 @@ Copy [`.env.example`](.env.example) if you want a documented list of overrides (
 Screen tools take optional `background` and `display` (`main` or `background`). Omit both to follow the phone. Password fields are shown as `[password]` and refused for typing. The action log stores character counts, never the text.
 
 In listen mode a standing `wait_for_request` stays open while the assistant is active, so asks typed or spoken on the phone are not lost between tool calls. `done` reports a one-sentence result.
+
+## Security preview
+
+0.6.5 is a security release. Pairing links keep their secrets in the URL fragment. **It matches** is a real gate: the assistant cannot see the screen or act until you confirm the six-digit code on the phone. Send, pay, delete, and call checks run on every tap, press, swipe, drag, and long-press. The MCP connector refuses acting tools until that confirmation arrives. Saved pairings (`~/.pony/mcp.json`) are encrypted and written mode `600`. Report vulnerabilities privately — see [SECURITY.md](SECURITY.md).
 
 ## Safety
 
@@ -183,7 +194,7 @@ $ANDROID_HOME/build-tools/36.0.0/apksigner sign --ks /path/to/your-release.jks \
   --out pony-signed.apk app/build/outputs/apk/release/app-release-unsigned.apk
 ```
 
-Settings → Check for updates reads `https://download.pony.karlmagendavid.com/latest.json` and only installs an APK signed with the same certificate as the app already on the phone. A self-built install will not accept the official update stream.
+**Check for updates** in the app no longer works, because its download server is offline.
 
 ## Layout
 
@@ -199,7 +210,7 @@ android/        Pony Companion app (Kotlin, Jetpack Compose)
 ```bash
 docker compose up --build        # relay on :8787
 npm run listen                   # print each ask from the phone
-npm run pair -- --relay https://relay.pony.karlmagendavid.com
+npm run pair -- --relay https://your-relay.example.com
 ```
 
 Relay environment is documented in [`relay/.env.example`](relay/.env.example). What changed in each release is in [CHANGELOG.md](CHANGELOG.md).

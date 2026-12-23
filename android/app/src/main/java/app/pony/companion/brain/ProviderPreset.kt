@@ -32,7 +32,7 @@ enum class ProviderPreset(
         "OpenAI",
         "OpenAI",
         ProviderKind.OPENAI_COMPAT,
-        "gpt-4.1",
+        "gpt-6-luna",
         "https://api.openai.com/v1",
         "https://platform.openai.com/api-keys",
         "GPT models from OpenAI, running on this phone with your OpenAI key.",
@@ -50,7 +50,7 @@ enum class ProviderPreset(
         "Google Gemini",
         "Google",
         ProviderKind.GEMINI,
-        "gemini-2.5-flash",
+        "gemini-3.8-flash",
         "https://generativelanguage.googleapis.com/v1beta",
         "https://aistudio.google.com/api-keys",
         "Gemini models from Google, running on this phone with your Google AI key.",
@@ -59,7 +59,7 @@ enum class ProviderPreset(
         "OpenRouter",
         "OpenRouter",
         ProviderKind.OPENAI_COMPAT,
-        "openai/gpt-4.1",
+        "openai/gpt-6-luna",
         "https://openrouter.ai/api/v1",
         "https://openrouter.ai/keys",
         "Any model through OpenRouter, with one OpenRouter key.",
@@ -90,6 +90,11 @@ enum class ProviderPreset(
          */
         val supersededModels: Map<ProviderPreset, Set<String>> = mapOf(
             ANTHROPIC to setOf("claude-sonnet-4-5"),
+            // Google closed gemini-2.5-flash to new keys (404) and reroutes the rest since 2026-12-01.
+            GEMINI to setOf("gemini-2.5-flash"),
+            // OpenAI shuts gpt-4.1 down on 2027-01-14.
+            OPENAI to setOf("gpt-4.1"),
+            OPENROUTER to setOf("openai/gpt-4.1"),
         )
     }
 }

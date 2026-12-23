@@ -70,13 +70,13 @@ class AdapterRequestTest {
     fun geminiRequestUsesGenerateContentAndHeaderKey() {
         val request = AdapterRequests.build(
             ProviderPreset.GEMINI,
-            "gemini-2.5-flash",
+            "gemini-3.8-flash",
             ProviderPreset.GEMINI.defaultBaseUrl,
             key,
             listOf(LoopMessage("user", "look", imageBase64 = shot)),
             includeTools = true,
         )
-        assertTrue(request.url.endsWith("/models/gemini-2.5-flash:generateContent"))
+        assertTrue(request.url.endsWith("/models/gemini-3.8-flash:generateContent"))
         assertEquals(key, request.headers["x-goog-api-key"])
         assertFalse(request.url.contains(key))
         assertFalse(request.body.contains(key))
@@ -121,7 +121,7 @@ class AdapterRequestTest {
     fun openRouterUsesTheOpenAiShape() {
         val request = AdapterRequests.probe(
             ProviderPreset.OPENROUTER,
-            "openai/gpt-4.1",
+            "openai/gpt-6-luna",
             ProviderPreset.OPENROUTER.defaultBaseUrl,
             key,
         )
@@ -170,7 +170,9 @@ class AdapterRequestTest {
         assertEquals("https://api.openai.com/v1/chat/completions", openAi.url)
         assertEquals("Bearer $key", openAi.headers["Authorization"])
         assertFalse(openAi.headers.containsKey("HTTP-Referer"))
-        assertTrue(openAi.body.contains("\"max_tokens\":16"))
+        // OpenAI's current models refuse max_tokens.
+        assertTrue(openAi.body.contains("\"max_completion_tokens\":256"))
+        assertFalse(openAi.body.contains("\"max_tokens\""))
         assertFalse(openAi.body.contains("\"tools\""))
         assertFalse(openAi.body.contains(key))
 
@@ -194,5 +196,74 @@ class AdapterRequestTest {
         )
         assertEquals("ok", turn.text)
         assertTrue(turn.calls.isEmpty())
+    }
+
+    private fun body(preset: ProviderPreset, model: String, tools: Boolean = true, messages: List<LoopMessage> = listOf(LoopMessage("user", "hi"))) =
+        AdapterRequests.build(preset, model, preset.defaultBaseUrl, key, messages, includeTools = tools).body
+
+    @Test
+    fun geminiThoughtSignaturesAndCallIdsGoBackExactlyAsTheyCame() {
+        val first = """{"functionCall":{"id":"c1","name":"tap","args":{"x":"10","y":"20"}},"thoughtSignature":"SIG+/=1"}"""
+        val second = """{"functionCall":{"id":"c2","name":"tap","args":{"x":"30","y":"40"}}}"""
+        val turn = AdapterRequests.parse(
+            ProviderKind.GEMINI,
+            """{"candidates":[{"content":{"role":"model","parts":[$first,$second]}}]}""",
+        )
+        assertEquals(listOf("c1", "c2"), turn.calls.map { it.id })
+
+        val sent = body(
+            ProviderPreset.GEMINI,
+            "gemini-3.8-flash",
+            messages = listOf(
+                LoopMessage("user", "tap both"),
+                LoopMessage("assistant", "", calls = turn.calls),
+                LoopMessage("tool", "one", toolCallId = "c1"),
+                LoopMessage("tool", "two", toolCallId = "c2"),
+                LoopMessage("user", "Screen now:"),
+            ),
+        )
+        // Both calls sit in one model turn, signature beside its own call.
+        assertTrue(sent, sent.contains("""{"role":"model","parts":[$first,$second]}"""))
+        // Both results follow in one user turn, named after the function, not the id.
+        val one = """{"functionResponse":{"id":"c1","name":"tap","response":{"output":"one"}}}"""
+        val two = """{"functionResponse":{"id":"c2","name":"tap","response":{"output":"two"}}}"""
+        assertTrue(sent, sent.contains("""{"role":"user","parts":[$one,$two]}"""))
+    }
+
+    @Test
+    fun geminiWithoutCallIdsStillNamesTheFunction() {
+        val turn = AdapterRequests.parse(
+            ProviderKind.GEMINI,
+            """{"candidates":[{"content":{"parts":[{"functionCall":{"name":"key","args":{"key":"home"}}}]}}]}""",
+        )
+        assertEquals("key", turn.calls.single().id)
+        val sent = body(
+            ProviderPreset.GEMINI,
+            "gemini-3.8-flash",
+            messages = listOf(
+                LoopMessage("user", "go home"),
+                LoopMessage("assistant", "", calls = turn.calls),
+                LoopMessage("tool", "ok", toolCallId = "key"),
+            ),
+        )
+        assertTrue(sent, sent.contains("""{"functionResponse":{"name":"key","response":{"output":"ok"}}}"""))
+    }
+
+    @Test
+    fun geminiThoughtsAreNotReadOutToTheOwner() {
+        val turn = AdapterRequests.parse(
+            ProviderKind.GEMINI,
+            """{"candidates":[{"content":{"parts":[{"text":"private notes","thought":true},{"text":"Done."}]}}]}""",
+        )
+        assertEquals("Done.", turn.text)
+    }
+
+    @Test
+    fun openAiTurnsReasoningOffOnlyWhereToolsNeedIt() {
+        assertTrue(body(ProviderPreset.OPENAI, "gpt-6-luna").contains("\"reasoning_effort\":\"none\""))
+        assertFalse(body(ProviderPreset.OPENAI, "gpt-4.1").contains("reasoning_effort"))
+        // Grok and custom servers keep the plain shape they already accept.
+        assertFalse(body(ProviderPreset.XAI, "grok-4.7").contains("reasoning_effort"))
+        assertTrue(body(ProviderPreset.XAI, "grok-4.7", tools = false).contains("\"max_tokens\":16"))
     }
 }

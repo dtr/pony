@@ -61,7 +61,7 @@ class ModelsTest {
     @Test
     fun thePickerListsEveryKeyBrainAndMarksTheOneInUse() {
         val claude = ProviderRecord("p1", "Claude", ProviderPreset.ANTHROPIC, "claude-opus-5-5", "https://api.anthropic.com", "7f2c", active = true)
-        val gemini = ProviderRecord("p2", "Gemini", ProviderPreset.GEMINI, "gemini-2.5-flash", "https://x", "aa11", active = false)
+        val gemini = ProviderRecord("p2", "Gemini", ProviderPreset.GEMINI, "gemini-3.8-flash", "https://x", "aa11", active = false)
 
         // Phone brain in use: the active saved brain reads as in use, the saved
         // one that isn't active reads as connected, the rest as not connected.
@@ -171,5 +171,13 @@ class ModelsTest {
         assertEquals("4s", durationText(4_300))
         assertEquals("2m 5s", durationText(125_000))
         assertEquals("1 hr 12 min left", remainingText(now + 72 * 60_000, now))
+    }
+
+    @Test
+    fun theConnectionRowShowsTheRelayInUseNotJustTheDefault() {
+        assertEquals("Private relay", connectionLabel("wss://pony.example.net/ws", defaultCloud = true))
+        assertEquals("Pony Cloud", connectionLabel("wss://${app.pony.companion.net.CleartextPolicy.CLOUD_HOST}/ws", defaultCloud = false))
+        assertEquals("Pony Cloud (default)", connectionLabel(null, defaultCloud = true))
+        assertEquals("Private network (default)", connectionLabel(null, defaultCloud = false))
     }
 }

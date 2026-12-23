@@ -1,10 +1,10 @@
 {
   "name": "pony-mcp",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "description": "MCP server that lets an AI assistant see and drive your Android phone through the Pony app",
   "license": "MIT",
   "type": "module",
-  "mcpName": "io.github.oroplex/pony",
+  "mcpName": "io.github.KarlMagenDavid/pony",
   "bin": {
     "pony-mcp": "dist/cli.js"
   },
@@ -18,12 +18,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/oroplex/pony.git",
+    "url": "git+https://github.com/KarlMagenDavid/pony.git",
     "directory": "packages/mcp"
   },
   "homepage": "https://pony.karlmagendavid.com",
   "bugs": {
-    "url": "https://github.com/oroplex/pony/issues"
+    "url": "https://github.com/KarlMagenDavid/pony/issues"
   },
   "keywords": [
     "mcp",

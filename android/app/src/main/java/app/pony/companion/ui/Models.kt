@@ -2,6 +2,7 @@ package app.pony.companion.ui
 
 import app.pony.companion.brain.ProviderPreset
 import app.pony.companion.brain.ProviderRecord
+import app.pony.companion.net.CleartextPolicy
 import app.pony.companion.session.Connection
 import app.pony.companion.session.ReadinessState
 import app.pony.companion.session.SessionUi
@@ -11,6 +12,16 @@ import app.pony.companion.ui.design.OrbMood
 import app.pony.companion.ui.design.Tone
 import java.util.Calendar
 import kotlin.random.Random
+
+/**
+ * The Connection row in Settings: the relay the live session really uses, or, with
+ * nothing connected, the owner's default for the next pairing.
+ */
+fun connectionLabel(liveRelay: String?, defaultCloud: Boolean): String = when {
+    liveRelay != null -> if (CleartextPolicy.isCloud(liveRelay)) "Pony Cloud" else "Private relay"
+    defaultCloud -> "Pony Cloud (default)"
+    else -> "Private network (default)"
+}
 
 enum class BadgeAction { NONE, RECONNECT, RETRY, CONNECT, DISCONNECT }
 

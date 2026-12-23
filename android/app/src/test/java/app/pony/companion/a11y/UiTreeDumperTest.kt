@@ -64,4 +64,26 @@ class UiTreeDumperTest {
             UiTreeDumper.nodeLine(0, "Switch", "\"Stay awake\"", listOf("clickable", "checked"), 0, 0, 100, 50),
         )
     }
+
+    @Test
+    fun longTextIsCutWithAMarkAndShortTextIsLeftAlone() {
+        val message = "m".repeat(500)
+        assertEquals(message, UiTreeDumper.clip(message, UiTreeDumper.DEFAULT_TEXT))
+        assertEquals("m".repeat(80) + "…", UiTreeDumper.clip(message, UiTreeDumper.SHORT_TEXT))
+        assertEquals("abc", UiTreeDumper.clip("abc", 3))
+    }
+
+    @Test
+    fun aCutNeverSplitsAnEmoji() {
+        assertEquals("ab…", UiTreeDumper.clip("ab\uD83D\uDE00cd", 3))
+        assertEquals("ab\uD83D\uDE00…", UiTreeDumper.clip("ab\uD83D\uDE00cd", 4))
+    }
+
+    @Test
+    fun theTextLimitHasADefaultAndACeiling() {
+        assertEquals(2_000, UiTreeDumper.textLimit(null))
+        assertEquals(300, UiTreeDumper.textLimit(300))
+        assertEquals(8_000, UiTreeDumper.textLimit(1_000_000))
+        assertEquals(1, UiTreeDumper.textLimit(-5))
+    }
 }
