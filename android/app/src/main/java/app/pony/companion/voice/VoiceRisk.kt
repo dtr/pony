@@ -1,5 +1,6 @@
 package app.pony.companion.voice
 
+import app.pony.companion.tasks.CalculatorApps
 import java.util.regex.Pattern
 
 /** What Pony learned about the control under a tap. */
@@ -228,6 +229,7 @@ object SafetyPolicy {
         val matched = matchRules(target.haystack())
         if (matched != null) {
             if (matched.reason == "send" && isOwnApp(target.packageName)) return Verdict.Allow
+            if (matched.reason == "delete" && calculatorKeypadDelete(target)) return Verdict.Allow
             return confirmRule(matched, target)
         }
         if (unlabeledRisky(target)) {
@@ -251,6 +253,9 @@ object SafetyPolicy {
         if (MoneyScreens.matches(target)) return moneyTap(target, verb = gestureVerb(op))
         val matched = matchRules(target.haystack() + " " + (target.screenText ?: ""))
         if (matched != null && matched.reason in setOf("payment", "purchase", "send", "delete", "call", "transfer", "post")) {
+            if (matched.reason == "delete" && calculatorKeypadDelete(target) && matchRules(target.haystack())?.reason == "delete") {
+                return Verdict.Allow
+            }
             return confirmRule(matched, target)
         }
         return Verdict.Allow
@@ -266,6 +271,7 @@ object SafetyPolicy {
         val matched = matchRules(listOf(target.haystack(), key).filterNotNull().joinToString(" "))
         if (matched != null) {
             if (matched.reason == "send" && isOwnApp(target.packageName)) return Verdict.Allow
+            if (matched.reason == "delete" && calculatorKeypadDelete(target)) return Verdict.Allow
             return confirmRule(matched, target)
         }
         if (normalized in submitKeys) {
@@ -300,6 +306,41 @@ object SafetyPolicy {
 
     fun forType(passwordFocused: Boolean): Verdict =
         if (passwordFocused) Verdict.Block("password_field") else Verdict.Allow
+
+    /**
+     * C / backspace on a known calculator keypad is ordinary input, not a
+     * delete of user data. History, memory, and every other package stay gated.
+     */
+    internal fun calculatorKeypadDelete(target: TapTarget): Boolean {
+        if (!CalculatorApps.isKnown(target.packageName)) return false
+        val parts = listOf(target.label, target.contentDescription, target.viewId)
+            .mapNotNull { it?.trim()?.takeIf { text -> text.isNotEmpty() } }
+        if (parts.isEmpty()) return false
+        val blob = parts.joinToString(" ").lowercase()
+        if (HISTORY_OR_MEMORY.any { blob.contains(it) }) return false
+        val tokens = listOfNotNull(
+            target.label.trim().lowercase().takeIf { it.isNotEmpty() },
+            target.contentDescription?.trim()?.lowercase()?.takeIf { it.isNotEmpty() },
+        )
+        if (tokens.any { it in KEYPAD_DELETE_LABELS }) return true
+        val id = target.viewId.orEmpty().substringAfter(":id/").lowercase()
+        return tokens.isEmpty() && id.isNotEmpty() && KEYPAD_DELETE_IDS.any { id == it || id.endsWith("_$it") }
+    }
+
+    private val HISTORY_OR_MEMORY = listOf(
+        "history", "verlauf", "memory", "speicher", "historial", "historique", "cronologia",
+    )
+
+    private val KEYPAD_DELETE_LABELS = setOf(
+        "löschen", "delete", "clear", "c", "ac", "ce", "clr", "backspace", "entf",
+        "all clear", "alles löschen", "del",
+        "effacer", "borrar", "cancella", "limpar",
+        "rückschritt",
+    )
+
+    private val KEYPAD_DELETE_IDS = setOf(
+        "btn_c", "btn_clear", "btn_del", "clear", "clr", "del", "backspace",
+    )
 
     private fun unlabeledRisky(target: TapTarget): Boolean {
         if (isOwnApp(target.packageName)) return false

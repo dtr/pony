@@ -6,14 +6,13 @@ import android.provider.AlarmClock
 import app.pony.companion.a11y.PonyAccessibilityService
 import app.pony.companion.display.ScreenRouter
 import org.json.JSONObject
-import java.math.BigDecimal
 
 /** Finds an installed app by the name the owner said. */
 object AppFinder {
     data class App(val packageName: String, val label: String)
 
     private val aliases = mapOf(
-        "calculator" to listOf("com.sec.android.app.popupcalculator", "com.google.android.calculator", "com.android.calculator2", "com.miui.calculator", "com.oneplus.calculator"),
+        "calculator" to CalculatorApps.PACKAGES,
         "camera" to listOf("com.sec.android.app.camera", "com.google.android.GoogleCamera", "com.android.camera2", "com.android.camera"),
         "settings" to listOf("com.android.settings"),
         "clock" to listOf("com.sec.android.app.clockpackage", "com.google.android.deskclock", "com.android.deskclock"),
@@ -113,59 +112,94 @@ object SkillRunner {
         for (key in skill.keys) {
             if (cancelled()) return Outcome(false, "Stopped.")
             val (labels, ids) = targets(key)
+            if (key == CalcKey.Clear) {
+                val before = a11y.calculatorNodes()
+                val pressed = a11y.pressControl(labels, ids)
+                if (pressed == null) {
+                    if (!CalculatorDisplay.looksEmpty(before)) {
+                        TaskRuntime.step(StepKind.Tap, "Couldn't find “${key.label}”", ok = false)
+                        return Outcome(false, "The calculator in front has no “${key.label}” key Pony can press, and the display is not empty.")
+                    }
+                    continue
+                }
+                TaskRuntime.step(StepKind.Tap, "Tapped “${key.label}”")
+                pause(220)
+                val after = a11y.calculatorNodes()
+                if (CalculatorDisplay.demonstrablyNotCleared(after)) {
+                    TaskRuntime.step(StepKind.Read, "Clear left the previous input on the display", ok = false)
+                    return Outcome(false, "Clear didn't empty the calculator display.")
+                }
+                continue
+            }
             val pressed = a11y.pressControl(labels, ids)
             if (pressed == null) {
-                if (key == CalcKey.Clear) continue
                 TaskRuntime.step(StepKind.Tap, "Couldn't find “${key.label}”", ok = false)
                 return Outcome(false, "The calculator in front has no “${key.label}” key Pony can press.")
             }
             TaskRuntime.step(StepKind.Tap, "Tapped “${key.label}”")
             pause(if (key == CalcKey.Equals) 500 else 220)
         }
-        val shown = readResult(a11y, answer)
         val expression = skill.expression
-        val value = answer?.let { Basics.format(it) }
-        if (shown != null) TaskRuntime.step(StepKind.Read, "Read the result: $shown")
-        return when {
-            value == null -> Outcome(true, "$expression has no answer. The calculator shows why.")
-            shown != null -> Outcome(true, "$expression = $shown")
-            else -> Outcome(true, "$expression = $value")
+        if (answer == null) {
+            return Outcome(true, "$expression has no answer. The calculator shows why.")
+        }
+        val nodes = a11y.calculatorNodes()
+        val raw = CalculatorDisplay.resultText(nodes)
+        if (raw == null) {
+            TaskRuntime.step(StepKind.Read, "Couldn't read the calculator display", ok = false)
+            return Outcome(false, "Pony couldn't read the result from the calculator display.")
+        }
+        val shown = CalculatorDisplay.shownValue(raw)
+        TaskRuntime.step(StepKind.Read, "Read the result: $shown")
+        return if (CalculatorDisplay.matches(raw, answer)) {
+            Outcome(true, "$expression = $shown")
+        } else {
+            Outcome(false, "The calculator shows $shown, but $expression should be ${Basics.format(answer)}.")
         }
     }
 
-    private fun targets(key: CalcKey): Pair<List<String>, List<String>> = when (key) {
+    internal fun targets(key: CalcKey): Pair<List<String>, List<String>> = when (key) {
         is CalcKey.Digit -> if (key.char == '.') {
-            listOf(".", ",", "point", "decimal point", "decimal") to listOf("dec_point", "btn_dot", "calc_keypad_btn_dot", "point", "decimal")
+            listOf(".", ",", "point", "decimal point", "decimal", "komma", "virgule", "coma", "virgola", "vírgula") to
+                listOf("dec_point", "btn_dot", "calc_keypad_btn_dot", "point", "decimal")
         } else {
             val d = key.char
             listOf(d.toString()) to listOf("digit_$d", "btn_0$d", "calc_keypad_btn_0$d", "btn_$d", "key_$d", "bt_0$d")
         }
         is CalcKey.Op -> when (key.op) {
-            CalcOp.PLUS -> listOf("+", "plus", "add") to listOf("op_add", "btn_add", "calc_keypad_btn_add", "plus")
-            CalcOp.MINUS -> listOf("−", "-", "minus", "subtract") to listOf("op_sub", "btn_sub", "calc_keypad_btn_sub", "minus")
-            CalcOp.TIMES -> listOf("×", "*", "x", "multiply", "times", "multiplication") to listOf("op_mul", "btn_mul", "calc_keypad_btn_mul", "multiply")
-            CalcOp.DIVIDE -> listOf("÷", "/", "divide", "divided by", "division") to listOf("op_div", "btn_div", "calc_keypad_btn_div", "divide")
+            CalcOp.PLUS -> listOf("+", "plus", "add", "addition") to listOf("op_add", "btn_add", "calc_keypad_btn_add", "plus")
+            CalcOp.MINUS -> listOf("−", "-", "minus", "subtract", "moins", "menos", "meno") to listOf("op_sub", "btn_sub", "calc_keypad_btn_sub", "minus")
+            CalcOp.TIMES -> listOf(
+                "×", "*", "x", "multiply", "times", "multiplication",
+                "multiplizieren", "mal",
+                "multiplier", "fois",
+                "multiplicar", "por",
+                "moltiplica", "moltiplicazione",
+            ) to listOf("op_mul", "btn_mul", "calc_keypad_btn_mul", "multiply")
+            CalcOp.DIVIDE -> listOf(
+                "÷", "/", "divide", "divided by", "division",
+                "teilen", "geteilt", "dividieren",
+                "diviser", "divisé",
+                "dividir", "dividido",
+                "dividi", "diviso",
+            ) to listOf("op_div", "btn_div", "calc_keypad_btn_div", "divide")
         }
-        CalcKey.Equals -> listOf("=", "equals", "equal", "calculate") to listOf("eq", "equal", "btn_equal", "calc_keypad_btn_equal", "equals")
-        CalcKey.Clear -> listOf("c", "ac", "clr", "clear", "all clear", "ce") to listOf("clr", "clear", "btn_clear", "calc_keypad_btn_clear", "all_clear")
-    }
-
-    private fun readResult(a11y: PonyAccessibilityService, answer: BigDecimal?): String? {
-        val expected = answer?.let { Basics.format(it) } ?: return null
-        val texts = a11y.visibleTexts()
-        val preferred = texts.sortedByDescending { (_, id) ->
-            val name = id.orEmpty().lowercase()
-            when {
-                name.contains("result") -> 3
-                name.contains("formula") || name.contains("display") || name.contains("edt") -> 2
-                else -> 0
-            }
-        }
-        for ((text, _) in preferred) {
-            val cleaned = text.replace(",", "").replace(" ", "").replace('−', '-').removePrefix("=")
-            if (cleaned == expected) return expected
-        }
-        return null
+        CalcKey.Equals -> listOf(
+            "=", "equals", "equal", "calculate",
+            "ist gleich", "gleich",
+            "égal", "egale", "égale",
+            "igual", "es igual",
+            "uguale",
+        ) to listOf("eq", "equal", "btn_equal", "calc_keypad_btn_equal", "equals")
+        // View-id strings below are unverified hints only; labels are the reliable match.
+        CalcKey.Clear -> listOf(
+            "c", "ac", "clr", "clear", "all clear", "ce",
+            "löschen", "alles löschen",
+            "effacer", "tout effacer",
+            "borrar", "borrar todo",
+            "cancella", "cancella tutto",
+            "limpar",
+        ) to listOf("clr", "clear", "btn_clear", "btn_c", "calc_keypad_btn_clear", "all_clear")
     }
 
     private fun awaitForeground(a11y: PonyAccessibilityService, packageName: String, timeoutMs: Long, cancelled: () -> Boolean): Boolean {

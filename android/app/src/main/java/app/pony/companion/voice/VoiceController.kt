@@ -833,12 +833,14 @@ object VoiceController {
             "tap", "long_press" -> {
                 val x = call.args["x"]?.toDoubleOrNull()
                 val y = call.args["y"]?.toDoubleOrNull()
-                if (x != null && y != null) ScreenRouter.tapTarget(app, x, y, null) else TapTarget(call.args["label"].orEmpty())
+                val found = if (x != null && y != null) ScreenRouter.tapTarget(app, x, y, null) else TapTarget(call.args["label"].orEmpty())
+                withForegroundPackage(found)
             }
             "swipe", "drag" -> {
                 val x = call.args["x1"]?.toDoubleOrNull()
                 val y = call.args["y1"]?.toDoubleOrNull()
-                if (x != null && y != null) ScreenRouter.tapTarget(app, x, y, null) else foregroundTarget(app)
+                val found = if (x != null && y != null) ScreenRouter.tapTarget(app, x, y, null) else foregroundTarget(app)
+                withForegroundPackage(found)
             }
             "open_app" -> TapTarget(
                 call.args["label"].orEmpty(),
@@ -846,7 +848,7 @@ object VoiceController {
                 appLabel = call.args["label"],
             )
             "type" -> TapTarget("", isPassword = password)
-            else -> foregroundTarget(app)
+            else -> withForegroundPackage(foregroundTarget(app))
         }
         if (call.name == "remember") {
             val key = call.args["key"]?.trim().orEmpty().ifBlank { "that" }
@@ -871,6 +873,13 @@ object VoiceController {
     private fun foregroundTarget(app: Context): TapTarget {
         val pkg = PonyAccessibilityService.instance?.foregroundPackage()
         return TapTarget("", packageName = pkg, appLabel = pkg?.let { BackgroundHost.appLabel(app, it) })
+    }
+
+    /** Fills a missing package from the accessibility foreground window, never from the caller. */
+    private fun withForegroundPackage(target: TapTarget): TapTarget {
+        if (!target.packageName.isNullOrBlank()) return target
+        val pkg = PonyAccessibilityService.instance?.foregroundPackage()?.takeIf { it.isNotBlank() } ?: return target
+        return target.copy(packageName = pkg)
     }
 
     private fun watchFor(gen: Int, taskId: String) = object : Watch {

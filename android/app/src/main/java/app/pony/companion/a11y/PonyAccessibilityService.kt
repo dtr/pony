@@ -37,6 +37,7 @@ import app.pony.companion.overlay.AppVisibility
 import app.pony.companion.overlay.OverlayHost
 import app.pony.companion.session.Readiness
 import app.pony.companion.session.SessionRepository
+import app.pony.companion.tasks.CalculatorNode
 import app.pony.companion.voice.TapTarget
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
@@ -667,7 +668,9 @@ class PonyAccessibilityService : AccessibilityService() {
                 activity = activity,
                 windowTitle = title,
                 screenText = screen,
-                packageName = withPassword.packageName ?: CallGuard.foregroundPackage,
+                packageName = withPassword.packageName
+                    ?: foregroundPackage(displayId)
+                    ?: CallGuard.foregroundPackage,
             )
         } finally {
             nodes.forEach { runCatching { it.recycle() } }
@@ -815,10 +818,11 @@ class PonyAccessibilityService : AccessibilityService() {
      */
     fun pressControl(labels: List<String>, idHints: List<String>): String? {
         val root = rootInActiveWindow ?: return null
-        val found = mutableListOf<Pair<Int, AccessibilityNodeInfo>>()
+        val found = mutableListOf<Pair<ControlCandidate, AccessibilityNodeInfo>>()
         return try {
             collectControls(root, labels.map { it.lowercase() }, idHints.map { it.lowercase() }, found)
-            val node = found.maxByOrNull { it.first }?.second ?: return null
+            val chosen = ControlPicker.choose(found.map { it.first }, labels, idHints) ?: return null
+            val node = found.first { it.first == chosen }.second
             val label = sequenceOf(node.text, node.contentDescription).mapNotNull { it?.toString() }.firstOrNull { it.isNotBlank() }
                 ?: labels.first()
             val clicked = clickable(node)?.let { target ->
@@ -842,7 +846,7 @@ class PonyAccessibilityService : AccessibilityService() {
         node: AccessibilityNodeInfo,
         labels: List<String>,
         ids: List<String>,
-        out: MutableList<Pair<Int, AccessibilityNodeInfo>>,
+        out: MutableList<Pair<ControlCandidate, AccessibilityNodeInfo>>,
     ) {
         val text = node.text?.toString()?.trim()?.lowercase()
         val desc = node.contentDescription?.toString()?.trim()?.lowercase()
@@ -857,12 +861,48 @@ class PonyAccessibilityService : AccessibilityService() {
             if (node.isClickable) score += 2
             if (cls.contains("Button")) score += 1
             if (!node.isClickable && (cls.contains("EditText") || cls.contains("TextView"))) score -= 4
-            out += score to AccessibilityNodeInfo.obtain(node)
+            val bounds = Rect()
+            node.getBoundsInScreen(bounds)
+            val candidate = ControlCandidate(
+                score = score,
+                text = node.text?.toString().orEmpty(),
+                description = node.contentDescription?.toString().orEmpty(),
+                viewId = node.viewIdResourceName.orEmpty(),
+                left = bounds.left,
+                top = bounds.top,
+            )
+            out += candidate to AccessibilityNodeInfo.obtain(node)
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
             collectControls(child, labels, ids, out)
             child.recycle()
+        }
+    }
+
+    /** Visible calculator nodes, including class names so the formula field can be told from keypad digits. */
+    fun calculatorNodes(): List<CalculatorNode> {
+        val root = rootInActiveWindow ?: return emptyList()
+        val out = mutableListOf<CalculatorNode>()
+        fun walk(node: AccessibilityNodeInfo) {
+            val text = node.text?.toString()?.trim().orEmpty()
+            val cls = node.className?.toString()
+            if ((text.isNotEmpty() || cls.orEmpty().contains("EditText")) &&
+                !TextEntry.isPasswordField(node.isPassword, node.inputType)
+            ) {
+                out += CalculatorNode(text, node.viewIdResourceName, cls)
+            }
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                walk(child)
+                child.recycle()
+            }
+        }
+        return try {
+            walk(root)
+            out
+        } finally {
+            runCatching { root.recycle() }
         }
     }
 
