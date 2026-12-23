@@ -98,12 +98,14 @@ fun PairScreen(
         onBack = onBack,
         bottomBar = if (code != null) {
             {
+                val sharing = state.ownerConfirmed && state.error == null
                 PonyButton(
-                    if (state.ownerConfirmed) "Sharing the screen…"
+                    if (sharing) "Sharing the screen…"
+                    else if (state.ownerConfirmed) "Share the screen"
                     else if (code != null) "It matches"
                     else "Waiting for ${state.grokName}…",
                     onConfirm,
-                    enabled = code != null && !state.ownerConfirmed,
+                    enabled = code != null && !sharing,
                     icon = PonyIcons.Check,
                     haptic = Haptic.SUCCESS,
                 )
@@ -121,6 +123,7 @@ fun PairScreen(
                     icon = PonyIcons.Link,
                 )
             }
+            state.error?.let { Banner(it, Tone.Danger, icon = PonyIcons.AlertCircle) }
             SafetyCodeCard(code, state.connectedName ?: state.grokName, connected = state.connectedName != null)
             return@PonyPage
         }

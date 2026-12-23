@@ -42,16 +42,25 @@ sealed class Verdict {
 object SafetyPolicy {
     private data class Rule(val pattern: Regex, val cjk: List<String>, val prompt: String, val reason: String)
 
+    /**
+     * Android's ICU regex rejects [Pattern.UNICODE_CHARACTER_CLASS], so `\b`
+     * stays ASCII-only. Lookarounds on Unicode letters and digits keep
+     * German umlauts, Hebrew, Arabic, and Devanagari as whole words on both
+     * the device and the JVM.
+     */
+    private const val WORD_START = "(?<![\\p{L}\\p{N}_])"
+    private const val WORD_END = "(?![\\p{L}\\p{N}_])"
+
     private fun words(vararg alternatives: String): Regex =
         Pattern.compile(
-            "\\b(${alternatives.joinToString("|")})\\b",
-            Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE or Pattern.UNICODE_CHARACTER_CLASS,
+            "$WORD_START(${alternatives.joinToString("|")})$WORD_END",
+            Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE,
         ).toRegex()
 
     /**
      * English plus es, de, fr, pt, he, hi, ar, zh, ja (and ko as a backstop).
-     * Latin / Hebrew / Arabic / Devanagari use word boundaries; CJK is a
-     * substring list because `\b` does not split those scripts.
+     * Latin / Hebrew / Arabic / Devanagari use Unicode word boundaries; CJK is a
+     * substring list because those scripts have no letter/digit gaps.
      */
     private val rules = listOf(
         Rule(
@@ -122,10 +131,10 @@ object SafetyPolicy {
             "post",
         ),
         Rule(
-            Regex(
-                "\\b(factory\\s+reset|change\\s+password|set\\s+password|reset\\s+password|screen\\s+lock|encryption|disable\\s+security|remove\\s+lock|turn\\s+off\\s+find\\s+my|restablecer\\s+de\\s+fábrica|ändern\\s+des\\s+passworts|changer\\s+le\\s+mot\\s+de\\s+passe)\\b",
-                RegexOption.IGNORE_CASE,
-            ),
+            Pattern.compile(
+                "$WORD_START(factory\\s+reset|change\\s+password|set\\s+password|reset\\s+password|screen\\s+lock|encryption|disable\\s+security|remove\\s+lock|turn\\s+off\\s+find\\s+my|restablecer\\s+de\\s+fábrica|ändern\\s+des\\s+passworts|changer\\s+le\\s+mot\\s+de\\s+passe)$WORD_END",
+                Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE,
+            ).toRegex(),
             listOf("恢复出厂", "恢復出廠", "工場出荷", "비밀번호 변경", "更改密码", "變更密碼"),
             "Change security settings?",
             "security",

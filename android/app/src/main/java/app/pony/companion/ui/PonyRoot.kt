@@ -42,6 +42,7 @@ import app.pony.companion.recap.RecapBuilder
 import app.pony.companion.recap.RecapShots
 import app.pony.companion.recap.UndoLog
 import app.pony.companion.session.Connection
+import app.pony.companion.session.PairScreenClose
 import app.pony.companion.session.Readiness
 import app.pony.companion.session.SessionRepository
 import app.pony.companion.tasks.TaskRuntime
@@ -423,28 +424,63 @@ private fun Screen(route: Route, vm: PonyViewModel, actions: PonyActions, scanne
                 onUndo = { vm.undoLast() },
             )
         }
-        Route.Pair -> PairScreen(
-            state = PairState(
-                cameraGranted = readiness.camera,
-                error = vm.scanError,
-                pending = vm.pendingLink != null,
-                pairing = session.connection == Connection.Pairing,
-                safetyCode = session.safetyCode?.takeIf { session.connection == Connection.Pairing || session.connection == Connection.Connected || session.connection == Connection.Reconnecting },
-                connectedName = session.clientName ?: grok.takeIf { session.connection == Connection.Connected },
-                grokName = grok,
-                relayHost = session.relay?.let { hostOf(it) },
-                ownerConfirmed = session.ownerConfirmed,
-            ),
-            onRequestCamera = actions.requestCamera,
-            onPair = actions.pair,
-            onUsePending = actions.usePending,
-            onTemplate = actions.openTemplate,
-            onListenHelp = { nav.push(Route.ListenHelp) },
-            onDone = { nav.pop() },
-            onConfirm = actions.confirmPair,
-            onBack = { nav.pop() },
-            scanner = { scanner(actions.pair) },
-        )
+        Route.Pair -> {
+            var closedThisAttempt by remember { mutableStateOf(false) }
+            LaunchedEffect(
+                session.ownerConfirmed,
+                vm.pairCaptureGranted,
+                session.connection,
+                closedThisAttempt,
+                nav.current,
+            ) {
+                if (nav.current != Route.Pair && !nav.current.onboarding) return@LaunchedEffect
+                if (
+                    PairScreenClose.shouldClose(
+                        ownerConfirmed = session.ownerConfirmed,
+                        captureGrantedThisAttempt = vm.pairCaptureGranted,
+                        connection = session.connection,
+                        alreadyClosedThisAttempt = closedThisAttempt,
+                    )
+                ) {
+                    closedThisAttempt = true
+                    vm.clearPairCaptureGranted()
+                    val previous = nav.stack.getOrNull(nav.stack.lastIndex - 1)
+                    if (
+                        PairScreenClose.shouldFinishOnboarding(
+                            currentOnboarding = nav.current.onboarding,
+                            previousOnboarding = previous?.onboarding == true,
+                            canPop = nav.canPop,
+                        )
+                    ) {
+                        vm.finishOnboarding()
+                    } else {
+                        nav.pop()
+                    }
+                }
+            }
+            PairScreen(
+                state = PairState(
+                    cameraGranted = readiness.camera,
+                    error = vm.scanError,
+                    pending = vm.pendingLink != null,
+                    pairing = session.connection == Connection.Pairing,
+                    safetyCode = session.safetyCode?.takeIf { session.connection == Connection.Pairing || session.connection == Connection.Connected || session.connection == Connection.Reconnecting },
+                    connectedName = session.clientName ?: grok.takeIf { session.connection == Connection.Connected },
+                    grokName = grok,
+                    relayHost = session.relay?.let { hostOf(it) },
+                    ownerConfirmed = session.ownerConfirmed,
+                ),
+                onRequestCamera = actions.requestCamera,
+                onPair = actions.pair,
+                onUsePending = actions.usePending,
+                onTemplate = actions.openTemplate,
+                onListenHelp = { nav.push(Route.ListenHelp) },
+                onDone = { nav.pop() },
+                onConfirm = actions.confirmPair,
+                onBack = { nav.pop() },
+                scanner = { scanner(actions.pair) },
+            )
+        }
         Route.ListenHelp -> ListenHelpScreen(
             relay = if (vm.connectionCloud) "" else vm.privateRelay,
             onCopy = { text ->

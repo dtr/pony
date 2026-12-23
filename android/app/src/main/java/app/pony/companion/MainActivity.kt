@@ -34,6 +34,7 @@ import app.pony.companion.overlay.AppVisibility
 import app.pony.companion.proto.PairingLinks
 import app.pony.companion.proto.PairingPayload
 import app.pony.companion.session.Connection
+import app.pony.companion.session.ConnectionStatus
 import app.pony.companion.session.PairingGate
 import app.pony.companion.session.PonySessionService
 import app.pony.companion.session.Readiness
@@ -63,16 +64,24 @@ class MainActivity : ComponentActivity() {
         val qr = vm.pendingPayload
         vm.finishCapture()
         if (result.resultCode == RESULT_OK && result.data != null && qr != null) {
-            SessionRepository.update {
-                it.copy(connection = Connection.Pairing, status = "Starting the session…", lastError = null)
+            if (ConnectionStatus.shouldMarkStarting(SessionRepository.snapshot().connection)) {
+                SessionRepository.update {
+                    it.copy(
+                        connection = Connection.Pairing,
+                        status = ConnectionStatus.STARTING_STATUS,
+                        lastError = null,
+                    )
+                }
             }
             if (SessionRepository.snapshot().busy || SessionRepository.snapshot().ownerConfirmed) {
                 PonySessionService.attachProjection(this, result.resultCode, result.data)
             } else {
                 PonySessionService.start(this, qr, result.resultCode, result.data)
             }
+            vm.markPairCaptureGranted()
         } else {
-            if (qr != null) vm.holdLink(qr)
+            vm.clearPairCaptureGranted()
+            if (qr != null) vm.holdPairing(qr)
             vm.scanError = "Screen sharing was declined. Pony asks once per session and won't connect without it."
         }
     }

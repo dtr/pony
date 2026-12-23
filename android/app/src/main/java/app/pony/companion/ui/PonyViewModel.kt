@@ -54,6 +54,9 @@ class PonyViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var captureInFlight by mutableStateOf(false)
         private set
+    /** True only after this pairing attempt granted screen capture. */
+    var pairCaptureGranted by mutableStateOf(false)
+        private set
     private var captureStartedAt = 0L
     var clipboardPaste by mutableStateOf(prefs.getBoolean(KEY_CLIPBOARD, false))
         private set
@@ -288,6 +291,7 @@ class PonyViewModel(app: Application) : AndroidViewModel(app) {
         pendingPayload = json
         pendingLink = null
         scanError = null
+        pairCaptureGranted = false
     }
 
     fun beginCapture(json: String) {
@@ -295,11 +299,20 @@ class PonyViewModel(app: Application) : AndroidViewModel(app) {
         captureInFlight = true
         captureStartedAt = System.currentTimeMillis()
         pendingLink = null
+        scanError = null
     }
 
     fun finishCapture() {
         captureInFlight = false
         pendingPayload = null
+    }
+
+    fun markPairCaptureGranted() {
+        pairCaptureGranted = true
+    }
+
+    fun clearPairCaptureGranted() {
+        pairCaptureGranted = false
     }
 
     /**
