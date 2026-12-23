@@ -548,6 +548,13 @@ class PonySessionService : Service(), RelayClient.Listener {
         )
     }
 
+    /** Package comes from the live accessibility window, never from remote params. */
+    private fun withForegroundPackage(target: app.pony.companion.voice.TapTarget): app.pony.companion.voice.TapTarget {
+        if (!target.packageName.isNullOrBlank()) return target
+        val pkg = PonyAccessibilityService.instance?.foregroundPackage()?.takeIf { it.isNotBlank() } ?: return target
+        return target.copy(packageName = pkg, appLabel = target.appLabel ?: BackgroundHost.appLabel(this, pkg))
+    }
+
     private fun confirmIfNeeded(
         op: String,
         target: app.pony.companion.voice.TapTarget,
@@ -640,7 +647,7 @@ class PonySessionService : Service(), RelayClient.Listener {
                 "tap" -> {
                     val x = params.getDouble("x")
                     val y = params.getDouble("y")
-                    val target = ScreenRouter.tapTarget(this, x, y, params)
+                    val target = withForegroundPackage(ScreenRouter.tapTarget(this, x, y, params))
                     confirmIfNeeded("tap", target, ticket, watch)?.let { return it }
                     val acted = ScreenRouter.tap(this, x, y, params, watch)
                     append("tap", "${acted.fields["x"]},${acted.fields["y"]} ${acted.error ?: ""}".trim(), acted.ok)
@@ -655,7 +662,7 @@ class PonySessionService : Service(), RelayClient.Listener {
                     cmdOf(acted)
                 }
                 "swipe" -> {
-                    val target = ScreenRouter.tapTarget(this, params.getDouble("x1"), params.getDouble("y1"), params)
+                    val target = withForegroundPackage(ScreenRouter.tapTarget(this, params.getDouble("x1"), params.getDouble("y1"), params))
                     confirmIfNeeded("swipe", target, ticket, watch)?.let { return it }
                     val acted = ScreenRouter.swipe(
                         this,
@@ -675,7 +682,7 @@ class PonySessionService : Service(), RelayClient.Listener {
                 "long_press" -> {
                     val x = params.getDouble("x")
                     val y = params.getDouble("y")
-                    val target = ScreenRouter.tapTarget(this, x, y, params)
+                    val target = withForegroundPackage(ScreenRouter.tapTarget(this, x, y, params))
                     confirmIfNeeded("long_press", target, ticket, watch)?.let { return it }
                     val acted = ScreenRouter.longPress(this, x, y, params.optLong("durationMs", 600), params, watch)
                     append("long_press", "${acted.fields["x"]},${acted.fields["y"]} ${acted.error ?: ""}".trim(), acted.ok)
@@ -690,7 +697,7 @@ class PonySessionService : Service(), RelayClient.Listener {
                     cmdOf(acted)
                 }
                 "drag" -> {
-                    val target = ScreenRouter.tapTarget(this, params.getDouble("x1"), params.getDouble("y1"), params)
+                    val target = withForegroundPackage(ScreenRouter.tapTarget(this, params.getDouble("x1"), params.getDouble("y1"), params))
                     confirmIfNeeded("drag", target, ticket, watch)?.let { return it }
                     val acted = ScreenRouter.drag(
                         this,
@@ -710,7 +717,7 @@ class PonySessionService : Service(), RelayClient.Listener {
                 "pinch" -> {
                     val from = params.getDouble("fromDistance")
                     val to = params.getDouble("toDistance")
-                    val target = ScreenRouter.tapTarget(this, params.getDouble("x"), params.getDouble("y"), params)
+                    val target = withForegroundPackage(ScreenRouter.tapTarget(this, params.getDouble("x"), params.getDouble("y"), params))
                     confirmIfNeeded("pinch", target, ticket, watch)?.let { return it }
                     val acted = ScreenRouter.pinch(
                         this,
